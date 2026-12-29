@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <title>Agent Harness · Bowline</title>
+  <g transform="translate(32 32) scale(0.9375) translate(-40 -32)">
+    <g filter="url(#tile-shadow)">
+      <rect rx="192" width="1024" height="1024" transform="translate(40 32)" fill="#FBFBFB"/>
+      <rect rx="192" width="1024" height="1024" transform="translate(40 32)" fill="url(#tile-top)" fill-opacity="0.4"/>
+      <rect rx="192" width="1024" height="1024" transform="translate(40 32)" fill="url(#tile-base)" fill-opacity="0.8"/>
+      <g id="glyph" filter="url(#glyph-depth)">
+        <path fill-rule="evenodd" d="
+            M339 855
+            C203 855 131 727 192 603
+            L350 281
+            Q401 177 501 177
+            C630 177 703 304 646 421
+            L608 498
+            Q601 512 585 512
+            H482
+            Q466 512 473 498
+            L540 359
+            A45 45 0 0 0 459 320
+            L303 641
+            C279 690 297 735 342 735
+            Q373 735 394 703
+            Q399 695 411 695
+            H513
+            Q528 695 522 709
+            L499 757
+            Q450 855 339 855
+            Z
+            M710 291
+            Q708 272 725 286
+            Q755 311 778 373
+            L947 827
+            Q957 855 927 855
+            H827
+            Q805 855 797 834
+            L736 659
+            Q730 648 721 648
+            H407
+            Q390 648 397 633
+            L439 567
+            Q446 553 462 553
+            H680
+            Q697 553 691 537
+            L669 477
+            Q667 470 674 457
+            Q723 365 710 291
+            Z
+          " fill="url(#ink)" fill-opacity="0.9"/>
+      </g>
+    </g>
+  </g>
+  <defs>
+    <filter id="tile-shadow" x="-8" y="-16" width="1120" height="1120" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feFlood flood-opacity="0" result="BackgroundImageFix"/>
+      <feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+      <feOffset dy="8"/>
+      <feGaussianBlur stdDeviation="20"/>
+      <feComposite in2="hardAlpha" operator="out"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.05 0"/>
+      <feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow"/>
+      <feBlend mode="normal" in="BackgroundImageFix" in2="effect1_dropShadow" result="BackgroundImageFix"/>
+      <feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+    </filter>
+    <filter id="glyph-depth" x="40" y="32" width="1024" height="1024" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feFlood flood-opacity="0" result="BackgroundImageFix"/>
+      <feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+      <feOffset dy="4"/>
+      <feGaussianBlur stdDeviation="20"/>
+      <feComposite in2="hardAlpha" operator="out"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0.176471 0 0 0 0 0.192157 0 0 0 0 0.231373 0 0 0 0.08 0"/>
+      <feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow"/>
+      <feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+      <feOffset dy="8"/>
+      <feGaussianBlur stdDeviation="8"/>
+      <feComposite in2="hardAlpha" operator="out"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0.172549 0 0 0 0 0.188235 0 0 0 0 0.223529 0 0 0 0.04 0"/>
+      <feBlend mode="normal" in2="effect1_dropShadow" result="effect2_dropShadow"/>
+      <feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+      <feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+      <feOffset dx="-16" dy="-20"/>
+      <feGaussianBlur stdDeviation="30"/>
+      <feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.15 0"/>
+      <feBlend mode="normal" in2="shape" result="effect3_innerShadow"/>
+      <feBlend mode="normal" in="effect3_innerShadow" in2="effect2_dropShadow" result="effect3_innerShadow"/>
+    </filter>
+    <linearGradient id="tile-top" x1="973.58" y1="1.59609e-05" x2="378.123" y2="917.86" gradientUnits="userSpaceOnUse">
+      <stop offset="0.141617" stop-color="#D4DBE9"/>
+      <stop offset="0.485965" stop-color="#FBFBFB"/>
+    </linearGradient>
+    <linearGradient id="tile-base" x1="603.371" y1="445.063" x2="239.356" y2="1111.41" gradientUnits="userSpaceOnUse">
+      <stop offset="0.363044" stop-color="#FBFBFB"/>
+      <stop offset="0.83031" stop-color="#E1E6EE"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="849.855" y1="39.085" x2="331.636" y2="802.645" gradientUnits="userSpaceOnUse">
+      <stop offset="0.0855249" stop-color="#1C2434"/>
+      <stop offset="1" stop-color="#0F1115"/>
+    </linearGradient>
+  </defs>
+</svg>

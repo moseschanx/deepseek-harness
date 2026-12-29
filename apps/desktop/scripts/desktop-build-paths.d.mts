@@ -3,6 +3,16 @@ import type { DesktopAutoUpdateTarget } from '@deepseek-ai/dsh-desktop-publisher
 /** Targets supported by the local packaging pipeline. */
 export type DesktopBuildTarget = DesktopAutoUpdateTarget | 'linux-x64'
 
+/** Local macOS bundle with its own Electron and Harness data directories. */
+export const AGENT_HARNESS: { readonly appId: string, readonly name: string, readonly slug: string }
+
+/**
+ * Select the local variant only for an unsigned build with its explicit application ID.
+ * @param environment Validated packaging environment.
+ * @returns Product and artifact names.
+ */
+export function desktopProduct(environment?: NodeJS.ProcessEnv): { readonly name: string, readonly slug: string }
+
 /** Mutable target directories plus shared download and package caches. */
 export interface DesktopTargetBuildPaths {
   readonly root: string
@@ -64,9 +74,10 @@ export function preparedElectronExecutable(directory: string, platform: 'darwin'
  * Locate the executable and resources installed by electron-builder's directory target.
  * @param artifacts Target artifact output directory.
  * @param target Desktop build target.
+ * @param environment Packaging environment that selected the product.
  * @returns Paths used to smoke the assembled application.
  */
-export function unpackedDesktopPaths(artifacts: string, target: DesktopBuildTarget): { executable: string, resources: string }
+export function unpackedDesktopPaths(artifacts: string, target: DesktopBuildTarget, environment?: NodeJS.ProcessEnv): { executable: string, resources: string }
 
 /**
  * Resolve the paths owned by the target selected in a packaging environment.

@@ -4,6 +4,20 @@ import { isAbsolute, join, resolve } from 'node:path'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
 const BUILD_ROOT = join(APP_ROOT, '.desktop-build')
+/** Local macOS bundle with its own Electron and Harness data directories. */
+export const AGENT_HARNESS = { appId: 'com.moseschanx.agent-harness', name: 'Agent Harness', slug: 'agent-harness' }
+const DEFAULT_PRODUCT = { name: 'DeepSeek Harness', slug: 'deepseek-harness' }
+
+/**
+ * Select the local variant only for an unsigned build with its explicit application ID.
+ * @param {NodeJS.ProcessEnv} environment Validated packaging environment.
+ * @returns {{name: string, slug: string}} Product and artifact names.
+ */
+export function desktopProduct(environment = process.env) {
+  if (environment.DSH_DESKTOP_UNSIGNED === '1' && environment.DSH_DESKTOP_APP_ID === AGENT_HARNESS.appId) return AGENT_HARNESS
+  return DEFAULT_PRODUCT
+}
+
 const TARGETS = /** @type {const} */ ({
   'linux-x64': { platform: 'linux', arch: 'x64' },
   'mac-arm64': { platform: 'darwin', arch: 'arm64' },
@@ -50,7 +64,9 @@ export function desktopTargetBuildPaths(target, environment = process.env) {
   if (!cacheRoot.trim() || !isAbsolute(cacheRoot) || cacheRoot.includes('\0')) {
     throw new Error('desktop package: DSH_DESKTOP_PACKAGE_CACHE_DIR must be a nonempty absolute directory')
   }
-  const root = join(BUILD_ROOT, 'targets', target)
+  const product = desktopProduct(environment)
+  const directory = product === AGENT_HARNESS ? `${product.slug}-${target}` : target
+  const root = join(BUILD_ROOT, 'targets', directory)
   const packed = join(root, 'packed')
   return {
     root,
@@ -98,9 +114,10 @@ export function preparedElectronExecutable(directory, platform) {
  * Locate the executable and resources installed by electron-builder's directory target.
  * @param {string} artifacts Target artifact output directory.
  * @param {import('./desktop-build-paths.mjs').DesktopBuildTarget} target Desktop build target.
+ * @param {NodeJS.ProcessEnv} environment Packaging environment that selected the product.
  * @returns {{ executable: string, resources: string }} Paths used to smoke the assembled application.
  */
-export function unpackedDesktopPaths(artifacts, target) {
+export function unpackedDesktopPaths(artifacts, target, environment = process.env) {
   assertSupportedTarget(target)
   const directories = {
     'win-x64': 'win-unpacked', 'win-arm64': 'win-arm64-unpacked', 'linux-x64': 'linux-unpacked',
@@ -111,8 +128,9 @@ export function unpackedDesktopPaths(artifacts, target) {
     const windows = target.startsWith('win-')
     return { executable: join(directory, windows ? 'DeepSeek Harness.exe' : 'deepseek-harness'), resources: join(directory, 'resources') }
   }
-  const root = join(directory, 'DeepSeek Harness.app', 'Contents')
-  return { executable: join(root, 'MacOS', 'DeepSeek Harness'), resources: join(root, 'Resources') }
+  const { name } = desktopProduct(environment)
+  const root = join(directory, `${name}.app`, 'Contents')
+  return { executable: join(root, 'MacOS', name), resources: join(root, 'Resources') }
 }
 
 /**

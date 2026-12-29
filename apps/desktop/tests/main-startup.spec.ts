@@ -13,6 +13,7 @@ import { WELCOME_IPC } from '../src/welcome-api.ts'
 import { MANDATORY_IPC } from '../src/mandatory-update-ipc.ts'
 import { DesktopHostFatalError, DesktopHostUncleanExitError } from '../src/host-process.ts'
 import { en, zh } from '../src/locale.ts'
+import { agentHarnessCopy } from '../scripts/prepare-agent-harness.ts'
 import { DesktopUpdatePreparationError } from '../src/update-error.ts'
 import { writeCrashReport } from '../src/crash-report.ts'
 import { runOperationReportJob } from '../src/operation-report-job.ts'
@@ -201,8 +202,9 @@ const harness = await vi.hoisted(async () => {
     getAppPath: (): string => 'desktop-test-app',
     setAppLogsPath: vi.fn(),
     getPath: vi.fn<(name: string) => string>(),
+    setPath: vi.fn<(name: string, value: string) => void>(),
     setAboutPanelOptions: vi.fn<(options: Electron.AboutPanelOptionsOptions) => void>(),
-    requestSingleInstanceLock: () => true,
+    requestSingleInstanceLock: vi.fn(() => true),
     setAsDefaultProtocolClient: vi.fn(),
     commandLine: { getSwitchValue: vi.fn((_name: string) => '') },
     exit: vi.fn(),
@@ -1575,15 +1577,38 @@ describe('desktop main startup', () => {
     expect(harness.menu.setApplicationMenu).toHaveBeenCalledOnce()
   })
 
+  it('isolates Agent Harness storage before the lock and leaves system-wide registrations alone', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    vi.stubEnv('DSH_HOME', 'inherited-home')
+    const originalName = harness.app.name
+    harness.app.name = 'Agent Harness'
+    try {
+      await import('../src/main.ts')
+      await harness.preparing.promise
+      const data = join(harness.app.getPath('appData'), 'Agent Harness')
+      expect(harness.app.setPath.mock.calls).toEqual([['userData', data], ['sessionData', data]])
+      expect(harness.app.setPath).toHaveBeenCalledBefore(harness.app.requestSingleInstanceLock)
+      expect(process.env.DSH_HOME).toBe(join(harness.app.getPath('home'), '.dsh-agent-harness'))
+      expect(harness.app.setAsDefaultProtocolClient).not.toHaveBeenCalled()
+      const commands = applicationMenuItems().filter(item => item.visible !== false)
+      await expect(agentHarnessCopy(JSON.stringify(commands, null, 2), false) + '\n')
+        .toMatchFileSnapshot('./expected/application-menu-agent-harness.json')
+    } finally { harness.app.name = originalName }
+  })
+
   it.each(['en-US', 'zh-CN'])('localizes macOS application commands without changing the application name (%s)', async (locale) => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     vi.spyOn(harness.app, 'getLocale').mockReturnValue(locale)
     vi.spyOn(harness.app, 'getPreferredSystemLanguages').mockReturnValue([locale])
     const originalName = harness.app.name
     harness.app.name = '@deepseek-ai/dsh-desktop'
+    vi.stubEnv('DSH_HOME', 'inherited-home')
     try {
       await import('../src/main.ts')
       await harness.preparing.promise
+      expect(harness.app.setPath).not.toHaveBeenCalled()
+      expect(process.env.DSH_HOME).toBe('inherited-home')
+      expect(harness.app.setAsDefaultProtocolClient).toHaveBeenCalledWith('dsh')
       const commands = applicationMenuItems().filter(item => item.visible !== false)
       await expect(JSON.stringify(commands, null, 2) + '\n')
         .toMatchFileSnapshot(`./expected/application-menu-${locale}.json`)

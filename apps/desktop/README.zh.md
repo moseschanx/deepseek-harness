@@ -250,6 +250,10 @@ Desktop 在 Host 启动后、打开工作区前检查模型 API Key 引用是否
 <a id="local-macos-dmg-without-release-signing"></a>
 <a id="local-official-bundles-from-a-loopback-registry"></a>
 
+要在 Intel Mac 上同时运行 **Agent Harness** 和 DeepSeek Harness，请在仓库根目录执行 `pnpm --dir apps/desktop run package:mac:x64:unsigned --agent-harness`。打开 `apps/desktop/.desktop-build/targets/agent-harness-mac-x64/unsigned-artifacts/` 下的 `mac/Agent Harness.app` 或 DMG。本地应用使用临时签名，未配置更新源。打包时，仅为此应用内的桌面和 Web 界面副本添加 [Bowline 标志](resources/agent-harness-icon.svg) 和 Agent Harness 名称。模型和提供方名称保持不变。
+
+Agent Harness 的 bundle ID 为 `com.moseschanx.agent-harness`，其 Electron 实例锁、设置和浏览器数据保存在 `~/Library/Application Support/Agent Harness`。即使启动它的 shell 指定了其他目录，应用也会将 `DSH_HOME` 设为 `~/.dsh-agent-harness`。Desktop 配置目录为 `~/.dsh-agent-harness/profiles/desktop`。系统的 `dsh://` 协议处理程序和全局 `dsh` 命令仍由 DeepSeek Harness 管理。
+
 构建与发布操作请使用独立指南。共享 Windows runner 存在已接受的凭据和设备隔离限制；签名或执行分支代码前必须阅读。
 
 - [Desktop 打包](packaging/README.zh.md)：本地与 Actions 构建、版本、部署配置、产物、日志和验收。
