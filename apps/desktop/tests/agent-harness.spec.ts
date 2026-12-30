@@ -4,19 +4,46 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { SHIPPED_LOCALE_IDS } from '../../../scripts/shipped-locales.ts'
 import { AGENT_HARNESS, desktopTargetBuildPaths, unpackedDesktopPaths } from '../scripts/desktop-build-paths.mjs'
-import { localUnsignedPackageEnvironment } from '../scripts/desktop-package-environment.mjs'
+import { localUnsignedPackageEnvironment, validateDesktopPackageEnvironment } from '../scripts/desktop-package-environment.mjs'
+import { agentHarnessInstaller } from '../scripts/agent-harness-installer.mjs'
 import { createElectronBuilderConfig } from '../scripts/electron-builder-config.mjs'
 import { parseDesktopPackageInvocation } from '../scripts/package-target.ts'
 import { agentHarnessCopy } from '../scripts/prepare-agent-harness.ts'
 import { agentHarnessDrawings, bowlineGlyph } from '../scripts/agent-harness-artwork.ts'
 import { resolveDesktopLocale } from '../src/locale.ts'
 
-it('restricts the variant to unsigned Intel Mac packages', () => {
+it('restricts the variant to unsigned packages', () => {
   const parse = (...args: string[]) => parseDesktopPackageInvocation(args, 'darwin', 'arm64')
   expect(parse('mac-x64', '--unsigned').agentHarness).toBe(false)
   expect(parse('mac-x64', '--unsigned', '--agent-harness').agentHarness).toBe(true)
-  expect(() => parse('mac-x64', '--agent-harness')).toThrow(/requires mac-x64 --unsigned/u)
-  expect(() => parse('mac-arm64', '--unsigned', '--agent-harness')).toThrow(/requires mac-x64 --unsigned/u)
+  expect(parse('mac-arm64', '--unsigned', '--agent-harness').agentHarness).toBe(true)
+  expect(() => parse('mac-x64', '--agent-harness')).toThrow(/requires --unsigned/u)
+})
+
+it.each([
+  ['win-x64', 'win32', 'x64', join('win-unpacked', 'Agent Harness.exe')],
+  ['win-arm64', 'win32', 'arm64', join('win-arm64-unpacked', 'Agent Harness.exe')],
+  ['linux-x64', 'linux', 'x64', join('linux-unpacked', 'agent-harness')],
+  ['mac-arm64', 'darwin', 'arm64', join('mac-arm64', 'Agent Harness.app', 'Contents', 'MacOS', 'Agent Harness')],
+] as const)('names the %s application and its executable', (target, platform, arch, executable) => {
+  const environment = { ...localUnsignedPackageEnvironment({}), DSH_DESKTOP_APP_ID: AGENT_HARNESS.appId }
+  expect(() => { validateDesktopPackageEnvironment(environment, { platform, arch }, { unsigned: true }) }).not.toThrow()
+  const config = createElectronBuilderConfig(environment, platform, arch)
+  expect(config).toMatchObject({ productName: 'Agent Harness', protocols: [], publish: null, linux: { executableName: 'agent-harness' } })
+  expect(config.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
+  const { unsignedArtifacts } = desktopTargetBuildPaths(target, environment)
+  expect(unpackedDesktopPaths(unsignedArtifacts, target, environment).executable).toBe(join(unsignedArtifacts, executable))
+})
+
+it('keeps DeepSeek Harness data out of the Windows uninstaller', () => {
+  const include = agentHarnessInstaller('C:\\build', 'C:\\installer.nsh')
+  expect(include).toContain('!define DSH_VARIANT_HOME "~/.dsh-agent-harness"')
+  expect(include).toContain('!define DSH_VARIANT_CACHE "$LOCALAPPDATA\\agent-harness-updater"')
+  const script = readFileSync(join(import.meta.dirname, '../installer/uninstall.nsh'), 'utf8').replaceAll('\r\n', '\n')
+  const removal = script.slice(script.indexOf('!ifdef DSH_VARIANT_CACHE'))
+  expect(removal.indexOf('!else')).toBeLessThan(removal.indexOf('${APP_PACKAGE_NAME}'))
+  expect(script.match(/ReadEnvStr \$UnHome DSH_HOME/gu)).toHaveLength(2)
+  expect(script.match(/!ifdef DSH_VARIANT_HOME\n +StrCpy \$UnHome "\$\{DSH_VARIANT_HOME\}"\n +!else\n +ReadEnvStr/gu)).toHaveLength(2)
 })
 
 it('keeps preparation, packaging and the executable used by the smoke test on the same isolated target', () => {

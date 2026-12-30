@@ -252,8 +252,8 @@ export function parseDesktopPackageInvocation(
   })
   if (positionals.length > 1) throw new Error('desktop package: expected at most one target')
   const name = positionals[0] ?? hostTargetName(hostPlatform, hostArch)
-  if (values['agent-harness'] && (name !== 'mac-x64' || !values.unsigned)) {
-    throw new Error('desktop package: --agent-harness requires mac-x64 --unsigned')
+  if (values['agent-harness'] && !values.unsigned) {
+    throw new Error('desktop package: --agent-harness requires --unsigned')
   }
   if (values.unsigned && values['prepare-only']) throw new Error('desktop package: --unsigned cannot use --prepare-only')
   if (values['skip-notarization'] && (!name.startsWith('mac-') || values.unsigned || values['prepare-only'])) {
@@ -363,7 +363,7 @@ async function main(): Promise<void> {
   if (invocation.skipNotarization) {
     process.stdout.write('desktop package: skipping notarization and stapling; internal debugging only, not qualified for distribution or update publishing\n')
   }
-  const environment = (target.platform !== 'win32' && invocation.unsigned)
+  const environment = (invocation.agentHarness || (target.platform !== 'win32' && invocation.unsigned))
     ? localUnsignedPackageEnvironment()
     : loadDesktopPackageEnvironment(target.platform, process.env, APP_ROOT, {
       unsigned: invocation.unsigned, prepareOnly: invocation.prepareOnly,

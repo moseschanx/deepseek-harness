@@ -1,11 +1,11 @@
-/** Brand only the private macOS staging tree, before the runtime inventory and ASAR are sealed. */
+/** Brand only the private staging tree, before the runtime inventory and ASAR are sealed. */
 
 import { cpSync, globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { SHIPPED_LOCALE_IDS } from '../../../scripts/shipped-locales.ts'
-import { AGENT_HARNESS, type DesktopTargetBuildPaths } from './desktop-build-paths.mjs'
+import { AGENT_HARNESS, resolveDesktopBuildTarget, type DesktopTargetBuildPaths } from './desktop-build-paths.mjs'
 
-const { name } = AGENT_HARNESS
+const { name, slug } = AGENT_HARNESS
 
 /**
  * Apply the product name to built-in UI dictionaries. Only the local build has a translated
@@ -55,7 +55,7 @@ export async function prepareAgentHarness(paths: DesktopTargetBuildPaths): Promi
     'dsh-experimental-inspector/lib/worker.js',
     'dsh/lib/{bin,plugin}-*.js',
     'dsh-web-app/lib/startup.js',
-  ], { cwd: modules })
+  ], { cwd: modules }).map(entry => entry.replaceAll(sep, '/'))
   if (!ui.includes(common)) throw new Error('Agent Harness: missing bundled client locales')
   for (const entry of ui) {
     // These plugins describe the upstream badge and the implementation checkout.
@@ -80,8 +80,16 @@ export async function prepareAgentHarness(paths: DesktopTargetBuildPaths): Promi
   const { prepareAgentHarnessArtwork } = await import('./agent-harness-artwork.ts')
   await prepareAgentHarnessArtwork(shell, modules)
 
-  const launcher = join(paths.runtime, 'cli/bin/dsh')
-  writeFileSync(launcher, readFileSync(join(desktop, 'cli/dsh'), 'utf8')
-    .replace('MacOS/DeepSeek Harness', `MacOS/${name}`)
-    .replace('ELECTRON_RUN_AS_NODE=1 exec', 'DSH_HOME="$HOME/.dsh-agent-harness" ELECTRON_RUN_AS_NODE=1 exec'))
+  const windows = resolveDesktopBuildTarget().startsWith('win-')
+  const file = windows ? 'dsh.cmd' : 'dsh'
+  const source = readFileSync(join(desktop, 'cli', file), 'utf8')
+  const launcher = windows
+    ? source.replace('DeepSeek Harness.exe', `${name}.exe`)
+      .replace('set "ELECTRON_RUN_AS_NODE=1"', 'set "DSH_HOME=%USERPROFILE%\\.dsh-agent-harness"\r\nset "ELECTRON_RUN_AS_NODE=1"')
+    : source.replace('MacOS/DeepSeek Harness', `MacOS/${name}`).replace('/../deepseek-harness"', `/../${slug}"`)
+      .replace('ELECTRON_RUN_AS_NODE=1 exec', 'DSH_HOME="$HOME/.dsh-agent-harness" ELECTRON_RUN_AS_NODE=1 exec')
+  if (!launcher.includes('.dsh-agent-harness') || /DeepSeek Harness|deepseek-harness/u.test(launcher)) {
+    throw new Error(`Agent Harness: unexpected ${file} launcher`)
+  }
+  writeFileSync(join(paths.runtime, 'cli/bin', file), launcher)
 }

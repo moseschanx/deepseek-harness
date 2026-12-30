@@ -26,7 +26,7 @@ permissions:
 
 concurrency:
   group: agent-harness-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   DSH_TELEMETRY_DISABLED: '1'
@@ -55,7 +55,7 @@ jobs:
       matrix:
         include:
           - { name: Mac Apple silicon, target: mac-arm64, runner: macos-15, app: 'mac-arm64/Agent Harness.app/Contents/MacOS/Agent Harness' }
-          - { name: Mac Intel, target: mac-x64, runner: macos-15-intel, app: 'mac/Agent Harness.app/Contents/MacOS/Agent Harness' }
+          - { name: Mac Intel, target: mac-x64, runner: macos-26-intel, app: 'mac/Agent Harness.app/Contents/MacOS/Agent Harness' }
           - { name: Windows x64, target: win-x64, runner: windows-2025, app: 'win-unpacked/Agent Harness.exe' }
           - { name: Windows ARM64, target: win-arm64, runner: windows-11-arm, app: 'win-arm64-unpacked/Agent Harness.exe' }
           - { name: Linux x64, target: linux-x64, runner: ubuntu-24.04, app: 'linux-unpacked/agent-harness' }
@@ -79,6 +79,9 @@ jobs:
           node-version: '^24.22.3'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Accept the C++ coroutine headers DeepSeek still uses
+        if: runner.os == 'Windows'
+        run: Add-Content $env:GITHUB_ENV 'CL=/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS'
       - name: Build the installer
         run: pnpm --dir apps/desktop run package ${{ matrix.target }} --unsigned --agent-harness
       - name: Check the Mac signature
@@ -90,6 +93,9 @@ jobs:
           mkdir -p shots
           run=(node apps/desktop/scripts/check-agent-harness-launch.mjs "$OUT/${{ matrix.app }}" --screenshot "shots/${{ matrix.target }}.png")
           if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a "${run[@]}"; else "${run[@]}"; fi
+      - name: Install and uninstall
+        if: runner.os == 'Windows'
+        run: ./apps/desktop/scripts/check-agent-harness-uninstall.ps1 (Get-Item "$env:OUT/*.exe").FullName
       - name: Collect the installer
         shell: bash
         run: |

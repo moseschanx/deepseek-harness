@@ -1,4 +1,5 @@
-/** Brand the product screenshots embedded in the local macOS onboarding illustrations. */
+/** Brand the product screenshots embedded in the onboarding illustrations. */
+import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import sharp from 'sharp'
 import { AGENT_HARNESS } from './desktop-build-paths.mjs'
@@ -25,7 +26,8 @@ export async function agentHarnessOnboarding(file: string, glyph: string): Promi
   const filename = basename(file)
   const artwork = illustrations.get(filename)
   if (!artwork) throw new Error(`Agent Harness: verify the logo positions in the new onboarding illustration ${filename}`)
-  const { data, info } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  // From memory: sharp keeps a file it opened by name locked on Windows, and the caller replaces this one.
+  const { data, info } = await sharp(readFileSync(file)).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
   const ink = filename.includes('-dark-') ? '#f9fafb' : '#0f1115'
 
   async function paintMark(left: number, top: number, width: number, height: number, size: number, label = '') {

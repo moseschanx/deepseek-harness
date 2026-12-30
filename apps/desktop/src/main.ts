@@ -1363,8 +1363,8 @@ async function main(): Promise<void> {
       enteredWorkspace && !isMandatory(), () => { focusPrimaryWindow() }),
     { type: 'separator' },
     { label: currentDesktopLocale().messages.checkUpdatesMenu, click: () => { void openUpdatePrompt(true) } },
-    ...(process.platform === 'darwin' && !agentHarness) || process.platform === 'win32'
-      || (process.platform === 'linux' && app.isPackaged && process.env.APPIMAGE && process.getuid?.() !== 0)
+    ...!agentHarness && (process.platform === 'darwin' || process.platform === 'win32'
+      || (process.platform === 'linux' && app.isPackaged && process.env.APPIMAGE && process.getuid?.() !== 0))
       ? [{ label: currentDesktopLocale().messages.cliCommandMenu, click: () => { void commandManager.show() } }] : [],
     { type: 'separator' },
     ...development ? [
@@ -1711,7 +1711,8 @@ async function main(): Promise<void> {
   }
   if (process.platform === 'linux' && app.isPackaged && process.env.APPIMAGE) {
     appImageWork = appImageWork.then(async () => {
-      if (process.env.APPIMAGE) await installLinuxAppImageEntry(appImageDataHome(), process.env.APPIMAGE, process.resourcesPath)
+      if (process.env.APPIMAGE) await installLinuxAppImageEntry(appImageDataHome(), process.env.APPIMAGE, process.resourcesPath,
+        undefined, agentHarness ? 'agent-harness' : undefined)
     }).catch((error: unknown) => {
       console.warn('Could not register the Linux AppImage desktop entry. Check desktop-file-utils (update-desktop-database) and XDG data directory permissions.', error)
     })
@@ -1872,7 +1873,8 @@ const ownsDesktopInstance = claimDesktopSingleInstance(app, (data) => {
     return
   }
   appImageWork = appImageWork.then(async () => {
-    await adoptMovedAppImage(appImageDataHome(), launchIdentity.appVersion, data, process.env)
+    await adoptMovedAppImage(appImageDataHome(), launchIdentity.appVersion, data, process.env,
+      agentHarness ? 'agent-harness' : undefined)
   }).catch((error: unknown) => {
     console.warn('Could not update the moved AppImage path.', error)
   })

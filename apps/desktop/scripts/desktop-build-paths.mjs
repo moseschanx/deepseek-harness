@@ -4,7 +4,7 @@ import { isAbsolute, join, resolve } from 'node:path'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
 const BUILD_ROOT = join(APP_ROOT, '.desktop-build')
-/** Local macOS bundle with its own Electron and Harness data directories. */
+/** Unsigned variant with its own Electron and Harness data directories. */
 export const AGENT_HARNESS = { appId: 'com.moseschanx.agent-harness', name: 'Agent Harness', slug: 'agent-harness' }
 const DEFAULT_PRODUCT = { name: 'DeepSeek Harness', slug: 'deepseek-harness' }
 
@@ -124,11 +124,11 @@ export function unpackedDesktopPaths(artifacts, target, environment = process.en
     'mac-x64': 'mac', 'mac-arm64': 'mac-arm64',
   }
   const directory = join(artifacts, directories[target])
+  const { name, slug } = desktopProduct(environment)
   if (!target.startsWith('mac-')) {
     const windows = target.startsWith('win-')
-    return { executable: join(directory, windows ? 'DeepSeek Harness.exe' : 'deepseek-harness'), resources: join(directory, 'resources') }
+    return { executable: join(directory, windows ? `${name}.exe` : slug), resources: join(directory, 'resources') }
   }
-  const { name } = desktopProduct(environment)
   const root = join(directory, `${name}.app`, 'Contents')
   return { executable: join(root, 'MacOS', name), resources: join(root, 'Resources') }
 }

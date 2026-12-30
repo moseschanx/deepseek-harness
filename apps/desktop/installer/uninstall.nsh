@@ -42,7 +42,11 @@ Function un.BeginCleanup
     SetErrorLevel 2
     Quit
   ${EndIf}
-  ReadEnvStr $UnHome DSH_HOME
+  !ifdef DSH_VARIANT_HOME
+    StrCpy $UnHome "${DSH_VARIANT_HOME}"
+  !else
+    ReadEnvStr $UnHome DSH_HOME
+  !endif
   System::Call '$PLUGINSDIR\window-frame.dll::UninstallPrepare(p $UnSession, w "$INSTDIR", w "$UnHome") i.r0 ?c'
   ${If} $0 != 0
     StrCpy $UnMode 4
@@ -127,10 +131,18 @@ Function un.CleanData
     Return
   ${EndIf}
   ; Only a DSH_HOME published as a Windows environment variable is visible here.
-  ReadEnvStr $UnHome DSH_HOME
+  !ifdef DSH_VARIANT_HOME
+    StrCpy $UnHome "${DSH_VARIANT_HOME}"
+  !else
+    ReadEnvStr $UnHome DSH_HOME
+  !endif
   ClearErrors
   StrCpy $UnTarget "$APPDATA\${PRODUCT_FILENAME}"
   Call un.RemoveData
+  !ifdef DSH_VARIANT_CACHE
+    ; Both products share one package name, so its directories belong to DeepSeek Harness.
+    StrCpy $UnTarget "${DSH_VARIANT_CACHE}"
+  !else
   !ifdef APP_PACKAGE_NAME
     ; Electron derives user data from the package name; a scoped name nests it one directory deeper.
     StrCpy $UnTarget "$APPDATA\${APP_PACKAGE_NAME}"
@@ -138,6 +150,7 @@ Function un.CleanData
     System::Call '$PLUGINSDIR\window-frame.dll::UninstallRemoveEmptyParents(w "$UnTarget", w "$APPDATA") ?c'
   !endif
   StrCpy $UnTarget "$LOCALAPPDATA\${DSH_UPDATER_CACHE_NAME}"
+  !endif
   Call un.RemoveData
 FunctionEnd
 
