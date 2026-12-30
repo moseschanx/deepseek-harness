@@ -1,0 +1,140 @@
+name: Agent Harness
+
+# Builds, starts and optionally releases the Agent Harness desktop app of this fork on GitHub's own machines,
+# which are free for a public repository. Started on purpose only; the other workflows here belong to
+# DeepSeek's organization and need its private machines.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Release tag to create, such as V1.1. Empty: only build and check.'
+        type: string
+        default: ''
+      draft:
+        description: 'Keep the release as a draft that only you can see'
+        type: boolean
+        default: true
+      where:
+        description: 'Always github; a public repository never runs on our own computers'
+        type: choice
+        options: [github]
+        default: github
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-harness-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DSH_TELEMETRY_DISABLED: '1'
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5.0.0
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '^24.22.3'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build:lib:host
+      - run: pnpm exec vitest run apps/desktop/tests/agent-harness.spec.ts apps/desktop/tests/linux-appimage-entry.spec.ts apps/desktop/tests/linux-command.spec.ts apps/desktop/tests/main-startup.spec.ts apps/desktop/tests/installer-packaging.spec.ts apps/desktop/tests/installer-locales.spec.ts
+
+  package:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Mac Apple silicon, target: mac-arm64, runner: macos-15, app: 'mac-arm64/Agent Harness.app/Contents/MacOS/Agent Harness' }
+          - { name: Mac Intel, target: mac-x64, runner: macos-15-intel, app: 'mac/Agent Harness.app/Contents/MacOS/Agent Harness' }
+          - { name: Windows x64, target: win-x64, runner: windows-2025, app: 'win-unpacked/Agent Harness.exe' }
+          - { name: Windows ARM64, target: win-arm64, runner: windows-11-arm, app: 'win-arm64-unpacked/Agent Harness.exe' }
+          - { name: Linux x64, target: linux-x64, runner: ubuntu-24.04, app: 'linux-unpacked/agent-harness' }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    env:
+      OUT: apps/desktop/.desktop-build/targets/agent-harness-${{ matrix.target }}/unsigned-artifacts
+    steps:
+      - name: Allow symbolic links and long paths
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" /t REG_DWORD /f /v AllowDevelopmentWithoutDevLicense /d 1
+          git config --global core.longpaths true
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5.0.0
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '^24.22.3'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the installer
+        run: pnpm --dir apps/desktop run package ${{ matrix.target }} --unsigned --agent-harness
+      - name: Check the Mac signature
+        if: runner.os == 'macOS'
+        run: codesign --verify --deep --strict "$OUT/$(dirname "$(dirname "$(dirname "${{ matrix.app }}")")")"
+      - name: Start the app
+        shell: bash
+        run: |
+          mkdir -p shots
+          run=(node apps/desktop/scripts/check-agent-harness-launch.mjs "$OUT/${{ matrix.app }}" --screenshot "shots/${{ matrix.target }}.png")
+          if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a "${run[@]}"; else "${run[@]}"; fi
+      - name: Collect the installer
+        shell: bash
+        run: |
+          mkdir -p dist
+          find "$OUT" -maxdepth 1 -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.AppImage' \) -exec cp {} dist/ \;
+          ls -l dist; test -n "$(ls dist)"
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: agent-harness-${{ matrix.target }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v7.0.1
+        if: always()
+        with:
+          name: check-${{ matrix.target }}
+          path: |
+            shots/
+            apps/desktop/.desktop-build/packaging-runs/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14
+
+  release:
+    if: inputs.release != ''
+    needs: [tests, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.release }}
+      DRAFT: ${{ inputs.draft }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: agent-harness-*
+          path: dist
+          merge-multiple: true
+      - name: Create the release
+        run: |
+          [[ "$TAG" =~ ^V[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "The tag must look like V1.1"; exit 1; }
+          cd dist; sha256sum * > SHA256SUMS.txt; cat SHA256SUMS.txt
+          args=(--title "Agent Harness $TAG" --target "$GITHUB_SHA" --generate-notes)
+          if [[ "$DRAFT" == true ]]; then args+=(--draft); fi
+          gh release create "$TAG" "${args[@]}" -- *
