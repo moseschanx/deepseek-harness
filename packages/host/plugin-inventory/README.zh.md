@@ -1,5 +1,5 @@
 ---
-description: "当前 Cordis Loader 插件状态的只读投影，并附带每个 agent preset（智能体预设）的组合：面向 web GUI 宿主客户端的 pluginInventory 服务及其 pluginInventory/list Remote。"
+description: "通过 pluginInventory Remote 读取已启用的模块标识，或查询 Loader 条目及各智能体预设的插件组合。"
 kind: "package-reference"
 ---
 
@@ -25,7 +25,9 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-当客户端或设置页需要展示宿主当前组合了什么——哪些插件已加载、已启用、是否存活，以及每个 agent preset 会给会话什么——时调用 `pluginInventory/list`。Remote 是唯一入口：该服务仅供 Remote 使用，刻意不声明同进程 Cordis `Context` 合并。
+仅需判断宿主启用了哪些插件时，调用 `pluginInventory/enabledModules`。它按 Loader 顺序返回已启用的非组条目的模块标识，保留重复项，跳过展示元数据和预设组合。启用状态不代表插件已成功启动。
+
+需要展示条目状态、启动诊断或各预设的插件组合时，调用 `pluginInventory/list`。两个方法都只通过 Remote 提供。
 
 ### 快照包含什么
 

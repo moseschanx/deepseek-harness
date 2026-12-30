@@ -17,10 +17,10 @@ const PROVIDER_PLATFORMS: ReadonlyMap<string, CuaKeyPlatform> = new Map([
  * @returns One operating system per enabled native provider in inventory order, or the failed read.
  */
 export async function readNativePlatforms(inventory: Context['remote']['pluginInventory']): Promise<RemoteResult<CuaKeyPlatform[]>> {
-  const result = await inventory.list()
+  const result = await inventory.enabledModules()
   if (!result.ok) return result
-  const platforms = result.value.entries.flatMap((entry) => {
-    const platform = entry.enabled ? PROVIDER_PLATFORMS.get(entry.moduleName) : undefined
+  const platforms = result.value.flatMap((moduleName) => {
+    const platform = PROVIDER_PLATFORMS.get(moduleName)
     return platform === undefined ? [] : [platform]
   })
   return { ok: true, value: platforms }

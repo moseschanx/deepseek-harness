@@ -72,6 +72,19 @@ export class PluginInventoryGateway extends TypertRemoteService {
   async list(): Promise<PluginInventorySnapshot> {
     return readPluginInventory(this.ctx, (specifier, parentURL) => this.ctx.get('pluginPackages')?.metaOf(specifier, parentURL))
   }
+
+  /**
+   * Read effective enablement without resolving display metadata or preset compositions.
+   * @returns One module specifier per enabled non-group Loader entry in Loader order, including duplicates.
+   */
+  @Remote('enabledModules')
+  enabledModules(): string[] {
+    const modules: string[] = []
+    for (const entry of this.ctx.loader.entries()) {
+      if (!entry.options.group && !entry.disabled) modules.push(entry.options.name)
+    }
+    return modules
+  }
 }
 
 export default PluginInventoryGateway

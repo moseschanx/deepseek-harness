@@ -1,5 +1,5 @@
 ---
-description: "Read-only projection of the current Cordis Loader plugin state with each agent preset's composition beside it: the pluginInventory service and its pluginInventory/list Remote for web GUI host clients."
+description: "Read enabled module names or inspect Loader entries and agent preset compositions through the pluginInventory Remote."
 kind: "package-reference"
 ---
 
@@ -25,7 +25,9 @@ Clients can call `pluginInventory/list` to display the host’s current plugins 
 <a id="use-this-package"></a>
 ## Use this package
 
-Call `pluginInventory/list` when a client or settings page needs to show what is currently composed in the host — which plugins are loaded, enabled, and alive, and what each agent preset would give a session. The Remote is the only entry point: the service is Remote-only and deliberately declares no same-process Cordis `Context` merge.
+Call `pluginInventory/enabledModules` to identify enabled plugins. It returns one module specifier per enabled non-group entry in Loader order, preserving duplicates. It skips display metadata and preset compositions. An enabled plugin can still fail to start.
+
+Call `pluginInventory/list` for entry states, startup diagnostics, or per-preset compositions. Both methods are available only through the Remote.
 
 ### What a snapshot contains
 

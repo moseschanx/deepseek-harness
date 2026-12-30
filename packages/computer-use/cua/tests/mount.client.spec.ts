@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
 import { Context, Service } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { PluginEntryId } from '@deepseek-ai/dsh-api-remotes/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { apply as resourcesApply, inject as resourcesInject } from '@deepseek-ai/dsh-client-resources/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -47,8 +46,9 @@ async function fixture(fail = false) {
     }
   }
   new Remote()
-  const list = vi.fn<Context['remote']['pluginInventory']['list']>()
-  await ctx.use((scope) => { scope.provide('remote:pluginInventory', { list }) })
+  const enabledModules = vi.fn<Context['remote']['pluginInventory']['enabledModules']>()
+    .mockResolvedValue({ ok: true, value: [] })
+  await ctx.use((scope) => { scope.provide('remote:pluginInventory', { list: vi.fn(), enabledModules }) })
   const preference = createSnapshotStore({ value: { enabled: true } })
   const setBlocked = vi.fn(async (_field: string, _value: boolean) => true)
   const getForm = vi.fn(() => ({ ...preference, set: setBlocked }))
@@ -90,7 +90,7 @@ async function fixture(fail = false) {
     'conversation.session.panel.activity.icon': { kind: 'keyed', scope: 'session', inline: true },
   } } as never, () => null)
   if (fail) vi.spyOn(ctx.slots, 'inject').mockImplementationOnce(() => { throw new Error('slot unavailable') })
-  return { ctx, preference, unmount, status, systemStatus, applicationIcons, sessionAppIcon, sessionApps, list,
+  return { ctx, preference, unmount, status, systemStatus, applicationIcons, sessionAppIcon, sessionApps, enabledModules,
     requestPermission, openSettings, revoke, retryApproval, setBlocked, getForm,
   }
 }
@@ -100,9 +100,7 @@ it('reads the Windows provider from the Host inventory when the helper cannot re
   try {
     f.systemStatus.mockRejectedValue(new Error('helper missing'))
     const failed = { ok: false, error: new RemoteError('gateway/internal', 'inventory unavailable', {}) } as const
-    f.list.mockResolvedValueOnce(failed).mockResolvedValue({ ok: true, value: { entries: [
-      { moduleName: '@deepseek-ai/dsh-cua-windows', enabled: true, fiberPhase: 'failed', entryId: brandString<PluginEntryId>('cua-windows') },
-    ] } })
+    f.enabledModules.mockResolvedValueOnce(failed).mockResolvedValue({ ok: true, value: ['@deepseek-ai/dsh-cua-windows'] })
     await f.ctx.use({ inject: [...inject], apply: ctx => mountCuaPermissions(ctx, contribution) })
     const actions = f.ctx.slots.entries('plugins.item')[0]!.inject!()
     actionsOf(actions)

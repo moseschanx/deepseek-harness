@@ -1,11 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Context, FiberState, type Plugin } from '@deepseek-ai/cordis'
 import { PluginPackages, readPluginMeta, type RuntimeResolution } from '@deepseek-ai/dsh-app-boot'
-import Loader from '@deepseek-ai/cordis-plugin-loader'
+import Loader, { Group } from '@deepseek-ai/cordis-plugin-loader'
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import type { AgentPresetRegistry } from '@deepseek-ai/dsh-agent-preset-registry'
 import PluginInventoryGateway from '../src/index.ts'
@@ -138,7 +138,7 @@ describe('PluginInventoryGateway', () => {
     }
   })
 
-  it('publishes one direct list method under the pluginInventory namespace', async () => {
+  it('publishes both inventory reads as direct methods under the pluginInventory namespace', async () => {
     const { inventory } = await harness()
     expect(inventory.typertRemote).toMatchObject({
       serviceKey: 'pluginInventory',
@@ -146,7 +146,33 @@ describe('PluginInventoryGateway', () => {
     })
     expect(remoteMethods(inventory)).toEqual([
       { method: 'list', invocation: { kind: 'direct' } },
+      { method: 'enabledModules', invocation: { kind: 'direct' } },
     ])
+  })
+
+  it('reads enabled modules in Loader order without resolving metadata or preset compositions', async () => {
+    const { ctx, inventory } = await harness(import.meta.url)
+    ctx.loader.builtins.group = Group
+    await ctx.loader.root.update([
+      { id: 'first', name: 'cordis:active' },
+      { id: 'waiting', name: 'cordis:pending' },
+      { id: 'off', name: 'cordis:active', disabled: true },
+      { id: 'second', name: 'cordis:active' },
+      { id: 'group', name: 'cordis:group', group: true, disabled: true, config: [
+        { id: 'child', name: 'cordis:pending' },
+      ] },
+    ])
+    await ctx.loader.await()
+    const metaOf = vi.fn(() => undefined)
+    const compositionInventory = vi.fn(async () => [])
+    ctx.provide('pluginPackages', { metaOf } as Pick<PluginPackages, 'metaOf'> as PluginPackages)
+    ctx.provide('agentPresets', { compositionInventory } as Pick<AgentPresetRegistry, 'compositionInventory'> as AgentPresetRegistry)
+
+    expect(inventory.enabledModules()).toEqual(['cordis:active', 'cordis:pending', 'cordis:active'])
+    await ctx.loader.update('first', { disabled: true })
+    expect(inventory.enabledModules()).toEqual(['cordis:pending', 'cordis:active'])
+    expect(metaOf).not.toHaveBeenCalled()
+    expect(compositionInventory).not.toHaveBeenCalled()
   })
 
   it.each(['error', 'stack object'] as const)('reads %s startup diagnostics from failed fibers and clears them after recovery', async (kind) => {
@@ -160,6 +186,7 @@ describe('PluginInventoryGateway', () => {
     }
     const entry = ctx.loader.resolve(await ctx.loader.create({ name: 'cordis:failing', config: { fail: true } }))
     await expect(entry.fiber!.await()).rejects.toBe(failure)
+    expect(inventory.enabledModules()).toEqual(['cordis:failing'])
     for (let index = 0; index < 2; index++) {
       expect((await inventory.list()).entries).toContainEqual({
         entryId: entry.id, moduleName: 'cordis:failing', enabled: true,
