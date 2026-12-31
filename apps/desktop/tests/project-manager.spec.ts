@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveDesktopPaths } from '../src/paths.ts'
 import { createPluginProfile, DesktopProjectManager } from '../src/project-manager.ts'
-import { readProfileManifest, writeProfileManifest, readProfilePlugins } from '@deepseek-ai/dsh-app-boot'
+import { composeEntries, loadProfileDirectory, readProfileManifest, writeProfileManifest, readProfilePlugins } from '@deepseek-ai/dsh-app-boot'
 import { runtimeFixture } from './runtime-fixture.ts'
 
 const roots: string[] = []
@@ -43,6 +43,53 @@ afterEach(() => {
 })
 
 describe('desktop external plugin profile', () => {
+  const initialPatch = join(import.meta.dirname, '../resources/agent-harness-profile.yml')
+
+  it('composes the Agent Harness preferences before the first Host launch and keeps later edits', async () => {
+    const { manager } = setup()
+    await manager.applyRelease(initialPatch)
+    const dir = manager.paths.profile
+    const scope = join(dir, 'node_modules', '@deepseek-ai')
+    mkdirSync(scope, { recursive: true })
+    symlinkSync(join(import.meta.dirname, '../../desktop-host'), join(scope, 'dsh-desktop-host'), process.platform === 'win32' ? 'junction' : 'dir')
+    const profile = loadProfileDirectory('dsh desktop', dir, join(import.meta.dirname, '../../cli/package.json'))
+    expect(profile.skippedBundles).toEqual([])
+    const warnings: string[] = []
+    const rows = composeEntries([...profile.layers.map(layer => layer.patches), profile.patches], message => warnings.push(message))
+    expect(warnings).toEqual([])
+    expect(rows.find(row => row.id === 'agent-default-model')?.config).toEqual({
+      provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'high',
+    })
+    expect(rows.find(row => row.id === 'ui-chat')?.config).toEqual({ transcriptView: 'compact', performanceUsage: 'detailed' })
+    expect(rows.find(row => row.id === 'ui-settings-account')?.config).toMatchObject({ step: 'done', completion: null })
+    expect(rows.find(row => row.id === 'ui-conversation')?.config).toEqual({ busyEnter: 'steer' })
+    expect(rows.find(row => row.id === 'ui-theme')?.config).toEqual({ fontSize: 15 })
+    const patch = join(dir, 'cordis.patch.yml')
+    writeFileSync(patch, '# Custom preferences\n[]\n')
+    await manager.applyRelease(initialPatch)
+    expect(readFileSync(patch, 'utf8')).toBe('# Custom preferences\n[]\n')
+    await manager.disableAllPlugins()
+    await manager.applyRelease(initialPatch)
+    expect(readFileSync(patch, 'utf8')).toContain('[]')
+  })
+
+  it('keeps a pre-existing patch even when the profile has no manifest', async () => {
+    const { manager } = setup()
+    mkdirSync(manager.paths.profile, { recursive: true })
+    const patch = join(manager.paths.profile, 'cordis.patch.yml')
+    writeFileSync(patch, '[]\n')
+    await manager.applyRelease(initialPatch)
+    expect(readFileSync(patch, 'utf8')).toBe('[]\n')
+  })
+
+  it('leaves a fresh profile retryable when the packaged preferences are missing', async () => {
+    const { root, manager } = setup()
+    await expect(manager.applyRelease(join(root, 'missing.yml'))).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(readdirSync(manager.paths.profile)).toEqual([])
+    await manager.applyRelease(initialPatch)
+    expect(readFileSync(join(manager.paths.profile, 'cordis.patch.yml'))).toEqual(readFileSync(initialPatch))
+  })
+
   it('preserves installed packages, profile state, and the lockfile when preparing a launch', async () => {
     const { manager } = setup()
     await manager.applyRelease()

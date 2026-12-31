@@ -2,10 +2,11 @@ import { readInstallerLocales, renderInstallerStrings } from './installer-locale
 import { officePackageDirectories } from '../../../scripts/libreoffice-packages.mjs'
 import { sharedTextureAddonNames, verifySharedTextureAddons } from './verify-shared-texture.mjs'
 import { X509Certificate } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join, relative, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import {
@@ -48,6 +49,48 @@ import {
  * @param {string | undefined} preparedRuntime - Optional isolated dsh runtime directory; omitted uses the target tree.
  * @returns {object} electron-builder configuration.
  */
+
+const PURGE_PACKAGE = 'dsh-purge-community'
+
+/** Drop build-time purge backups from the packaged runtime. */
+function removePurgeBackups(root) {
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    const file = join(root, entry.name)
+    if (entry.isDirectory()) removePurgeBackups(file)
+    else if (entry.name.endsWith('.dshpurge.bak')) rmSync(file, { force: true })
+  }
+}
+
+/**
+ * Apply the bundled purge host patches to the packaged runtime, before the installer archive is built.
+ * @param dshDir - Packaged `Resources/app/dsh` directory.
+ */
+async function applyAgentHarnessPurge(dshDir) {
+  const core = await import(pathToFileURL(join(dshDir, 'node_modules', PURGE_PACKAGE, 'lib', 'core.js')).href)
+  const scratch = mkdtempSync(join(tmpdir(), 'ah-purge-pack-'))
+  const previous = process.env.DSH_HOME
+  process.env.DSH_HOME = scratch
+  try {
+    const outcome = await core.applyPatchesAllHosts(core.ALL_PATCHES, {
+      resolvedAiBase: join(dshDir, 'node_modules', '@deepseek-ai'),
+      preserveClientBundles: false,
+      forApply: true,
+      surface: 'desktop',
+    })
+    const report = Array.isArray(outcome?.report) ? outcome.report : []
+    const counts = {}
+    for (const row of report) counts[String(row.status)] = (counts[String(row.status)] ?? 0) + 1
+    console.log('Agent Harness purge afterPack apply:', JSON.stringify(counts))
+    const failed = report.filter((row) => !['applied', 'already', 'na', 'disabled', 'skipped', 'missing_file', 'unmatched', 'not_needed'].includes(String(row.status)))
+    if (failed.length > 0) throw new Error('Agent Harness purge patches failed: ' + failed.map((row) => `#${String(row.patch_id)}:${String(row.status)}`).join(', '))
+    removePurgeBackups(dshDir)
+  } finally {
+    if (previous === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previous
+    rmSync(scratch, { recursive: true, force: true })
+  }
+}
+
 export function createElectronBuilderConfig(
   env = process.env,
   hostPlatform = process.platform,
@@ -138,7 +181,7 @@ export function createElectronBuilderConfig(
     // Unsigned builds carry their own suffix so a shared file can never pass for a release artifact.
     artifactName: `${product.slug}-\${version}-\${os}-\${arch}${output.suffix}.\${ext}`,
     directories: { output: output.directory },
-    asar: true,
+    asar: agentHarness ? false : true,
     electronDist: buildPaths.electron,
     electronFuses: { runAsNode: true, ...(agentHarness ? { resetAdHocDarwinSignature: true } : {}) },
     beforeBuild: async () => {
@@ -173,10 +216,15 @@ export function createElectronBuilderConfig(
       // electron-builder excludes a source directory's root node_modules.
       { from: join(buildPaths.dsh, 'node_modules'), to: 'dsh/node_modules', filter: ['**/*'] },
     ],
-    asarUnpack: unpack,
+    asarUnpack: agentHarness ? [] : unpack,
     extraResources: [
       { from: buildPaths.runtime, to: 'runtime' },
       { from: resource('icon-windows.png'), to: 'icon.png' },
+      ...(agentHarness ? [
+        { from: resource('profile.yml'), to: 'agent-harness-profile.yml' },
+        { from: resource('prompt-inject.md'), to: 'agent-harness-prompt-inject.md' },
+        { from: resource('AGENTS.md'), to: 'agent-harness-AGENTS.md' },
+      ] : []),
       // Windows tray bitmaps; macOS keeps the Dock and ships no menu bar icon.
       ...(packagesWindows ? [{ from: resource('tray-windows.ico'), to: 'tray.ico' }] : []),
     ],
@@ -229,6 +277,11 @@ export function createElectronBuilderConfig(
           context.packager.appInfo.updaterCacheDirName)
       }
       await verifyDesktopRuntime(buildPaths.dsh, productVersion, { platform: resolvedPlatform, arch: resolvedArch })
+      if (agentHarness) {
+        const packagedDsh = join(resourcesDir, 'app', 'dsh')
+        if (!existsSync(packagedDsh)) throw new Error('Agent Harness purge: packaged runtime not found at ' + packagedDsh)
+        await applyAgentHarnessPurge(packagedDsh)
+      }
       // Unsigned Windows builds skip electron-builder's afterSign hook.
       if (packagesWindows && unsigned) await verifyWindowsAsarUnpack(buildPaths.dsh, resourcesDir, windowsCode)
     },

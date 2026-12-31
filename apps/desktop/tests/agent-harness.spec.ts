@@ -1,6 +1,8 @@
 /** The local Agent Harness build has no release or registration side effects. */
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
 import { SHIPPED_LOCALE_IDS } from '../../../scripts/shipped-locales.ts'
 import { AGENT_HARNESS, desktopTargetBuildPaths, unpackedDesktopPaths } from '../scripts/desktop-build-paths.mjs'
@@ -8,7 +10,8 @@ import { localUnsignedPackageEnvironment, validateDesktopPackageEnvironment } fr
 import { agentHarnessInstaller } from '../scripts/agent-harness-installer.mjs'
 import { createElectronBuilderConfig } from '../scripts/electron-builder-config.mjs'
 import { parseDesktopPackageInvocation } from '../scripts/package-target.ts'
-import { agentHarnessCopy } from '../scripts/prepare-agent-harness.ts'
+import { isolateAgentHarness } from '../src/agent-harness.ts'
+import { agentHarnessCopy, agentHarnessLauncher, agentHarnessWindowsLauncher, isolateAgentHarnessModules } from '../scripts/prepare-agent-harness.ts'
 import { agentHarnessDrawings, bowlineGlyph } from '../scripts/agent-harness-artwork.ts'
 import { resolveDesktopLocale } from '../src/locale.ts'
 
@@ -37,7 +40,7 @@ it.each([
 
 it('keeps DeepSeek Harness data out of the Windows uninstaller', () => {
   const include = agentHarnessInstaller('C:\\build', 'C:\\installer.nsh')
-  expect(include).toContain('!define DSH_VARIANT_HOME "~/.dsh-agent-harness"')
+  expect(include).toContain('!define DSH_VARIANT_HOME "~/.ah"')
   expect(include).toContain('!define DSH_VARIANT_CACHE "$LOCALAPPDATA\\agent-harness-updater"')
   const script = readFileSync(join(import.meta.dirname, '../installer/uninstall.nsh'), 'utf8').replaceAll('\r\n', '\n')
   const removal = script.slice(script.indexOf('!ifdef DSH_VARIANT_CACHE'))
@@ -59,6 +62,9 @@ it('keeps preparation, packaging and the executable used by the smoke test on th
     mac: { icon: join(import.meta.dirname, '../resources/icon-macos.png') },
   })
   expect(releaseConfig.extraMetadata.productName).toBeUndefined()
+  const profile = { from: join(import.meta.dirname, '../resources/agent-harness-profile.yml'), to: 'agent-harness-profile.yml' }
+  expect(releaseConfig.extraResources.map(resource => resource.to)).not.toContain(profile.to)
+  expect(localConfig.extraResources).toContainEqual(profile)
   expect(localConfig).toMatchObject({
     appId: 'com.moseschanx.agent-harness', productName: 'Agent Harness', protocols: [], publish: null,
     extraMetadata: { productName: 'Agent Harness', dshDesktopAppId: 'com.moseschanx.agent-harness' },
@@ -69,6 +75,101 @@ it('keeps preparation, packaging and the executable used by the smoke test on th
   })
   expect(unpackedDesktopPaths(paths.unsignedArtifacts, 'mac-x64', variant).executable)
     .toBe(join(paths.unsignedArtifacts, 'mac', 'Agent Harness.app', 'Contents', 'MacOS', 'Agent Harness'))
+})
+
+it('refuses an ambiguous private launcher template', () => {
+  const launcher = readFileSync(join(import.meta.dirname, '../cli/dsh'), 'utf8')
+  expect(() => agentHarnessLauncher(launcher + launcher)).toThrow(/expected one occurrence/u)
+  expect(() => agentHarnessLauncher(launcher.replace('ELECTRON_RUN_AS_NODE', 'OTHER'))).toThrow(/expected one occurrence/u)
+})
+
+it('points the bundled CLI launchers at the unpacked runtime and the Agent Harness home', () => {
+  const posix = agentHarnessLauncher(readFileSync(join(import.meta.dirname, '../cli/dsh'), 'utf8'))
+  expect(posix).toContain('Linux) executable="$resources/../agent-harness" ;;')
+  expect(posix).toContain('"$resources/app/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js"')
+  expect(posix).not.toContain('app.asar')
+  const windows = agentHarnessWindowsLauncher(readFileSync(join(import.meta.dirname, '../cli/dsh.cmd'), 'utf8'))
+  expect(windows).toContain('"%~dp0..\\..\\..\\..\\Agent Harness.exe"')
+  expect(windows).toContain('"%~dp0..\\..\\..\\app\\dsh\\node_modules\\@deepseek-ai\\dsh-desktop-host\\lib\\cli.js"')
+  expect(windows).toContain('set "DSH_HOME=%USERPROFILE%\\.ah"')
+  expect(windows).toContain('set "DSH_AGENTS_HOME=%DSH_HOME%\\agents"')
+  expect(windows).toContain('set "DSH_SESSION_ID="')
+  expect(windows).not.toContain('app.asar')
+  expect(() => agentHarnessWindowsLauncher(windows)).toThrow(/expected one occurrence/u)
+})
+
+it.skipIf(process.platform !== 'darwin')('pins the CLI home through a symlink and rejects linked profiles before execution', ({ onTestFinished }) => {
+  const root = mkdtempSync(join(tmpdir(), 'agent-harness-cli-'))
+  onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
+  const bin = join(root, 'Resources/runtime/cli/bin')
+  const mac = join(root, 'MacOS')
+  const user = join(root, 'Test user')
+  const home = join(user, '.ah')
+  const other = join(user, '.dsh')
+  for (const directory of [bin, mac, home, other]) mkdirSync(directory, { recursive: true })
+  const launcher = join(bin, 'dsh')
+  const link = join(root, 'private-cli')
+  writeFileSync(launcher, agentHarnessLauncher(readFileSync(join(import.meta.dirname, '../cli/dsh'), 'utf8')), { mode: 0o755 })
+  symlinkSync(launcher, link)
+  writeFileSync(join(mac, 'Agent Harness'), `#!/bin/sh
+printf '%s\\n' "$DSH_HOME" "$DSH_AGENTS_HOME" "$DSH_PROFILE_DIR" "$DSH_WEB_URL" "$DSH_BUNDLED_SKILL_DIR" "$3"
+`, { mode: 0o755 })
+  const env = { HOME: user, PATH: '/usr/bin:/bin', DSH_HOME: other, DSH_AGENTS_HOME: other, DSH_PROFILE_DIR: other,
+    DSH_WEB_URL: 'inherited', DSH_BUNDLED_SKILL_DIR: other }
+  const run = (homePath: string) => spawnSync(link, ['argument with spaces'], { env: { ...env, HOME: homePath }, encoding: 'utf8' })
+  expect(run(user)).toMatchObject({ status: 0, stdout: `${home}\n${join(home, 'agents')}\n\n\n\nargument with spaces\n` })
+  const missing = run('')
+  expect(missing).toMatchObject({ status: 1, stdout: '' })
+  expect(missing.stderr).toMatch(/absolute HOME/u)
+  symlinkSync(other, join(home, 'profiles'))
+  const linked = run(user)
+  expect(linked).toMatchObject({ status: 1, stdout: '' })
+  expect(linked.stderr).toMatch(/symbolic link/u)
+  expect(readdirSync(other)).toEqual([])
+})
+
+it('stops before reading a linked settings or profile directory and leaves user instructions alone', ({ onTestFinished }) => {
+  const root = mkdtempSync(join(tmpdir(), 'agent-harness-storage-'))
+  onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
+  const home = join(root, '.ah')
+  const data = join(root, 'Agent Harness')
+  const other = join(root, '.dsh')
+  for (const path of [home, data, other]) mkdirSync(path)
+  const link = (path: string) => { symlinkSync(other, path, process.platform === 'win32' ? 'junction' : 'dir') }
+  for (const path of [join(home, 'profiles'), join(data, 'desktop'), join(data, 'keybindings.json')]) {
+    link(path)
+    expect(() => { isolateAgentHarness(root, data, {}) }).toThrow(/symbolic link/u)
+    unlinkSync(path)
+  }
+  if (process.platform !== 'win32') symlinkSync(join(root, 'shared-instructions'), join(home, 'AGENTS.md'))
+  const env: NodeJS.ProcessEnv = { DSH_HOME: other, DSH_SESSION_ID: 'foreign' }
+  isolateAgentHarness(root, data, env)
+  expect(env).toEqual({ DSH_HOME: home, DSH_AGENTS_HOME: join(home, 'agents') })
+  expect(readdirSync(other)).toEqual([])
+})
+
+it('separates fallback homes, skill discovery and spill cleanup before the runtime inventory', ({ onTestFinished }) => {
+  const root = mkdtempSync(join(tmpdir(), 'agent-harness-modules-'))
+  onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
+  const file = (module: string) => join(root, `dsh-${module}`, 'lib/index.js')
+  const sources = {
+    'home-paths': 'const DSH_HOME_DIR_NAME = ".dsh"',
+    'skill-filesystem': 'host.path.join(projectRoot, ".dsh", "skills"); join(fallbackRoot, ".dsh/skills")',
+    'experimental-liveshare': 'join(homedir(), ".dsh")',
+    'spill-local': 'const DEFAULT_ROOT_PREFIX = "dsh-spill-"',
+  }
+  for (const [module, source] of Object.entries(sources)) {
+    mkdirSync(dirname(file(module)), { recursive: true })
+    writeFileSync(file(module), source)
+  }
+  const helper = join(root, 'dsh-cua-macos/native/bin')
+  mkdirSync(helper, { recursive: true })
+  isolateAgentHarnessModules(root)
+  for (const [module, source] of Object.entries(sources)) {
+    expect(readFileSync(file(module), 'utf8')).toBe(source.replaceAll('.dsh', '.ah').replace('dsh-spill-', 'ah-spill-'))
+  }
+  expect(existsSync(helper)).toBe(false)
+  expect(() => { isolateAgentHarnessModules(root) }).toThrow(/expected one occurrence/u)
 })
 
 it('brands all local build labels and preserves provider names', () => {

@@ -1,4 +1,5 @@
 /** Validate the assembled application, including native Office conversion outside ASAR. */
+import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { desktopArtifactOutput, resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths, unpackedDesktopPaths } from './desktop-build-paths.mjs'
@@ -16,4 +17,7 @@ const { executable, resources } = unpackedDesktopPaths(artifacts, target)
 const descriptor = await verifyDesktopRuntime(paths.dsh, readDesktopRuntime(paths.dsh).release.version,
   resolveDesktopPackageTarget(target))
 if (windows && !values.unsigned) await verifyWindowsCode(dirname(executable))
-await smokePreparedRuntime(join(resources, 'app.asar', 'dsh'), executable, join(resources, 'runtime'), descriptor)
+const appDsh = existsSync(join(resources, 'app.asar'))
+  ? join(resources, 'app.asar', 'dsh')
+  : join(resources, 'app', 'dsh')
+await smokePreparedRuntime(appDsh, executable, join(resources, 'runtime'), descriptor)

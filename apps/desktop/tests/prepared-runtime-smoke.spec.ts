@@ -19,6 +19,7 @@ const roots: string[] = []
 const hostArch = Object.getOwnPropertyDescriptor(process, 'arch')!
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   Object.defineProperty(process, 'arch', hostArch)
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
   vi.clearAllMocks()
@@ -67,10 +68,18 @@ it('smokes an x64 target verified on an arm64 build host without revalidating ag
   const descriptor = await verifyDesktopRuntime(root, fixture.release.version, target)
   const electron = join(root, 'target-electron')
   const resources = join(root, 'runtime')
+  for (const key of ['DSH_HOME', 'DSH_AGENTS_HOME', 'DSH_PROFILE_DIR', 'DSH_BUNDLED_SKILL_DIR', 'DEEPSEEK_BASE_URL']) {
+    vi.stubEnv(key, 'inherited')
+  }
   await smokePreparedRuntime(root, electron, resources, descriptor)
   expect(payload.mock.calls[0]![0]).toBe(electron)
   expect(payload.mock.calls[0]![1]).toEqual(expect.arrayContaining([root, resources]))
   expect(smokeDesktopRuntime).toHaveBeenCalledWith(root, electron, descriptor, expect.any(Object), resources)
   const environment = vi.mocked(smokeDesktopRuntime).mock.calls[0]![3]
-  expect(existsSync(environment.NARB_NATIVE_CACHE_DIR!)).toBe(false)
+  const cache = environment.NARB_NATIVE_CACHE_DIR!
+  expect(environment).toMatchObject({ HOME: cache, USERPROFILE: cache, DSH_HOME: join(cache, 'home'), DSH_AGENTS_HOME: join(cache, 'agents') })
+  expect(environment.DSH_PROFILE_DIR).toBeUndefined()
+  expect(environment.DSH_BUNDLED_SKILL_DIR).toBeUndefined()
+  expect(environment.DEEPSEEK_BASE_URL).toBeUndefined()
+  expect(existsSync(cache)).toBe(false)
 })

@@ -1,6 +1,8 @@
 /** Desktop profile initialization and native recovery. */
 
 import {
+  constants,
+  copyFileSync,
   existsSync,
   fsyncSync,
   lstatSync,
@@ -22,7 +24,7 @@ import {
 import type { DesktopPaths } from './paths.ts'
 import type { DesktopRelease } from './release.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
-import { initProfile, readProfileManifest, writeProfileBundles, removeLinkProjections, sanitizeProfile } from '@deepseek-ai/dsh-app-boot'
+import { initProfile, PROFILE_PATCH_FILENAME, readProfileManifest, writeProfileBundles, removeLinkProjections, sanitizeProfile } from '@deepseek-ai/dsh-app-boot'
 import { PROFILE_TEMPLATES, type ProfileTemplate } from '@deepseek-ai/dsh-official-bundles'
 
 const PROJECT_NAME = '@deepseek-ai/dsh-desktop-runtime'
@@ -79,13 +81,20 @@ export class DesktopProjectManager {
 
   /**
    * Load application metadata and prepare the external plugin profile without installing packages.
+   * @param initialPatch - Bundled patch to copy only when both the manifest and patch are absent.
+   * Omit for the empty profile patch. Recovery retains the manifest and always starts with an empty patch.
+   * @param extraBundles - Product-specific bundles to add to a fresh or existing profile.
    */
-  async applyRelease(): Promise<void> {
+  async applyRelease(initialPatch?: string, extraBundles: readonly string[] = []): Promise<void> {
     await this.withLock(() => {
       // Validation only: an unreadable or mismatched runtime descriptor stops preparation before the Host starts.
       readDesktopRuntime(this.runtime.dsh)
       migrateProfileSettings(this.paths.profile)
-      createPluginProfile(this.paths.profile)
+      if (initialPatch !== undefined && !existsSync(join(this.paths.profile, 'package.json'))) {
+        const destination = join(this.paths.profile, PROFILE_PATCH_FILENAME)
+        if (!existsSync(destination)) copyFileSync(initialPatch, destination, constants.COPYFILE_EXCL)
+      }
+      createPluginProfile(this.paths.profile, extraBundles)
       removeLinkProjections(this.paths.profile)
     })
   }
@@ -170,14 +179,26 @@ export function createDevelopmentProjectMetadata(projectDir: string, release: De
   writeFileSync(join(projectDir, 'pnpm-workspace.yaml'), workspaceFile(), { mode: 0o600 })
 }
 
-/** Initialize the desktop profile and retain its private bundle in existing compositions. */
-export function createPluginProfile(projectDir: string): void {
-  initProfile(projectDir, DESKTOP_BUNDLES)
+/**
+ * Initialize the desktop profile and retain its private bundle in existing compositions.
+ * @param projectDir - Desktop profile directory.
+ * @param extraBundles - Product-specific bundles appended when absent.
+ */
+export function createPluginProfile(projectDir: string, extraBundles: readonly string[] = []): void {
+  initProfile(projectDir, [...DESKTOP_BUNDLES, ...extraBundles])
   const manifest = readProfileManifest('dsh', projectDir)
-  const bundles = manifest.dsh?.profile?.bundles ?? []
-  if (bundles.includes(DESKTOP_HOST_PACKAGE)) return
-  const hostIndex = bundles.findLastIndex(name => WEB_PROFILE.bundles.includes(name)) + 1
-  writeProfileBundles(projectDir, manifest, [
-    ...bundles.slice(0, hostIndex), DESKTOP_HOST_PACKAGE, ...bundles.slice(hostIndex),
-  ])
+  const bundles = [...(manifest.dsh?.profile?.bundles ?? [])]
+  let changed = false
+  if (!bundles.includes(DESKTOP_HOST_PACKAGE)) {
+    const hostIndex = bundles.findLastIndex(name => WEB_PROFILE.bundles.includes(name)) + 1
+    bundles.splice(hostIndex, 0, DESKTOP_HOST_PACKAGE)
+    changed = true
+  }
+  for (const name of extraBundles) {
+    if (!bundles.includes(name)) {
+      bundles.push(name)
+      changed = true
+    }
+  }
+  if (changed) writeProfileBundles(projectDir, manifest, bundles)
 }

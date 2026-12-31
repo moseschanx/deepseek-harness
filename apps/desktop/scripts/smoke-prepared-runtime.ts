@@ -23,8 +23,13 @@ export async function smokePreparedRuntime(
   root: string, node: string, resourcesRuntime: string, descriptor: DesktopRuntimeDescriptor,
 ): Promise<void> {
   const cache = await mkdtemp(join(tmpdir(), 'desktop-native-smoke-'))
-  const environment = { ...scrubWindowsSigningEnvironment(process.env), NODE_OPTIONS: '',
-    NARB_NATIVE_CACHE_DIR: cache, NARB_DISABLE_NATIVE_CACHE: '0' }
+  const inherited = Object.entries(scrubWindowsSigningEnvironment(process.env))
+    .filter(([key]) => !key.startsWith('DSH_') && !key.startsWith('DEEPSEEK_'))
+  const environment = {
+    ...Object.fromEntries(inherited), NODE_OPTIONS: '', HOME: cache, USERPROFILE: cache,
+    DSH_HOME: join(cache, 'home'), DSH_AGENTS_HOME: join(cache, 'agents'),
+    NARB_NATIVE_CACHE_DIR: cache, NARB_DISABLE_NATIVE_CACHE: '0',
+  }
   try {
     const archive = runtimeArchivePath(root)
     if (archive !== undefined) await verifyRuntimeArchive(archive, descriptor)

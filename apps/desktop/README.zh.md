@@ -252,7 +252,11 @@ Desktop 在 Host 启动后、打开工作区前检查模型 API Key 引用是否
 
 要在 Intel Mac 上同时运行 **Agent Harness** 和 DeepSeek Harness，请在仓库根目录执行 `pnpm --dir apps/desktop run package:mac:x64:unsigned --agent-harness`。打开 `apps/desktop/.desktop-build/targets/agent-harness-mac-x64/unsigned-artifacts/` 下的 `mac/Agent Harness.app` 或 DMG。本地应用使用临时签名，未配置更新源。打包时，仅为此应用内的桌面和 Web 界面副本添加 [Bowline 标志](resources/agent-harness-icon.svg) 和 Agent Harness 名称。模型和提供方名称保持不变。
 
-Agent Harness 的 bundle ID 为 `com.moseschanx.agent-harness`，其 Electron 实例锁、设置和浏览器数据保存在 `~/Library/Application Support/Agent Harness`。即使启动它的 shell 指定了其他目录，应用也会将 `DSH_HOME` 设为 `~/.dsh-agent-harness`。Desktop 配置目录为 `~/.dsh-agent-harness/profiles/desktop`。系统的 `dsh://` 协议处理程序和全局 `dsh` 命令仍由 DeepSeek Harness 管理。
+Agent Harness 的 bundle ID 为 `com.moseschanx.agent-harness`。其 Electron 实例锁、设置、键盘快捷键和浏览器数据保存在 `~/Library/Application Support/Agent Harness`。系统的 `dsh://` 协议处理程序和全局 `dsh` 命令仍由 DeepSeek Harness 管理。未签名的构建不包含全局命令安装程序和 macOS 计算机使用助手。
+
+即使启动应用的 shell 指定了其他目录，应用及其内置 CLI 也会将 `DSH_HOME` 设为 `~/.ah`，将 `DSH_AGENTS_HOME` 设为 `~/.ah/agents`。Desktop 配置目录为 `~/.ah/profiles/desktop`。请将主目录和配置目录保留为磁盘上的普通目录。Agent Harness 拒绝使用指向这些位置的符号链接。项目技能从 `.ah/skills` 和 `.agents/skills` 目录加载。
+
+首次启动时，只有在配置目录中既没有补丁文件也没有 `package.json` 的情况下，Agent Harness 才会将[默认设置](resources/agent-harness-profile.yml)复制到 `cordis.patch.yml`。设置 API 密钥后，首个会话使用 `deepseek-flash`，推理强度为高，聊天视图为紧凑模式，并显示详细用量。恢复配置后，补丁内容为空，你可以在不加载这些设置的情况下启动应用。
 
 构建与发布操作请使用独立指南。共享 Windows runner 存在已接受的凭据和设备隔离限制；签名或执行分支代码前必须阅读。
 

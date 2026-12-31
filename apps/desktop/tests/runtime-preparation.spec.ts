@@ -1,7 +1,7 @@
 /** Desktop resource preparation publishes versions only for complete resources. */
 
-import { desktopTargetPlatform } from '../scripts/desktop-build-paths.mjs'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { AGENT_HARNESS, desktopTargetPlatform } from '../scripts/desktop-build-paths.mjs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -61,6 +61,9 @@ beforeEach(() => {
   state.failure = undefined
   process.argv = [process.execPath, 'prepare-runtime.ts']
   vi.stubEnv('DSH_DESKTOP_PACKAGING_RUN_DIR', undefined)
+  vi.stubEnv('DSH_DESKTOP_APP_ID', undefined)
+  // The mocked Windows probe needs a host executable path without downloading Electron.
+  vi.stubEnv('ELECTRON_OVERRIDE_DIST_PATH', join(state.root, 'host-electron'))
   state.extractElectron.mockImplementation(async () => {
     if (state.failure === 'electron') throw new Error('Electron extraction failed')
   })
@@ -117,6 +120,17 @@ it.each(['mac-arm64', 'mac-x64', 'win-x64', 'win-arm64', 'linux-x64'] as const)(
   expect(state.preparePrimary).toHaveBeenCalledWith({ deferSmoke: windows })
   if (!target.startsWith('mac-')) expect(state.commandLink).not.toHaveBeenCalled()
   else expect(state.commandLink).toHaveBeenCalledWith(join(runtime, 'cli'), arch, '12.0')
+})
+
+it('ships only the private CLI launcher with Agent Harness and skips the global command installer', async () => {
+  state.target = 'mac-x64'
+  vi.stubEnv('DSH_DESKTOP_APP_ID', AGENT_HARNESS.appId)
+  vi.stubEnv('DSH_DESKTOP_UNSIGNED', '1')
+  await import('../scripts/prepare-runtime.ts')
+  const cli = join(state.root, 'runtime', 'cli')
+  expect(readdirSync(cli)).toEqual(['bin'])
+  expect(readdirSync(join(cli, 'bin'))).toEqual(['dsh'])
+  expect(state.commandLink).not.toHaveBeenCalled()
 })
 
 it('stops before running Electron when macOS signing fails', async () => {

@@ -1,5 +1,6 @@
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
+import { AGENT_HARNESS_BUNDLES, isolateAgentHarness, seedAgentHarnessDefaults } from './agent-harness.ts'
 import { installFileActions } from './file-actions.ts'
 import { configurationFailure, channelSaveFailure, configurationMessage } from './update-configuration.ts'
 import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
@@ -83,10 +84,11 @@ import { DesktopBackgroundNotice } from './background-notice.ts'
 const agentHarness = app.isPackaged && app.name === 'Agent Harness'
 if (agentHarness) {
   const data = join(app.getPath('appData'), app.name)
+  isolateAgentHarness(app.getPath('home'), data, process.env)
   mkdirSync(data, { recursive: true })
   app.setPath('userData', data)
   app.setPath('sessionData', data)
-  process.env.DSH_HOME = join(app.getPath('home'), '.dsh-agent-harness')
+  seedAgentHarnessDefaults(process.resourcesPath, app.getPath('home'))
 }
 
 let appImageWork = Promise.resolve()
@@ -770,7 +772,8 @@ async function main(): Promise<void> {
     startup ??= (async () => {
       await navigateMain(applicationUrl)
       await backend.start(async () => {
-        await Promise.all([manager.applyRelease(), prepareHostEnvironment()])
+        const initialPatch = agentHarness ? join(process.resourcesPath, 'agent-harness-profile.yml') : undefined
+        await Promise.all([manager.applyRelease(initialPatch, agentHarness ? AGENT_HARNESS_BUNDLES : undefined), prepareHostEnvironment()])
       })
       if (backend.host !== undefined) await openInitialWindow()
       if (backend.host !== undefined) updateJournal?.action('workspace-ready')

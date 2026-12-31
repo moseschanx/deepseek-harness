@@ -10,7 +10,7 @@
 export function agentHarnessInstaller(buildDirectory, installer) {
   return [
     `!define INSTALLER_BUILD_DIR "${buildDirectory}"`,
-    '!define DSH_VARIANT_HOME "~/.dsh-agent-harness"',
+    '!define DSH_VARIANT_HOME "~/.ah"',
     '!define DSH_VARIANT_CACHE "$LOCALAPPDATA\\agent-harness-updater"',
     '!define DSH_INSTALLER_LOG_DIR "$LOCALAPPDATA\\agent-harness-updater\\installer-logs"',
     `!include "${installer}"`,

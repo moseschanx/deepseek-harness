@@ -13,7 +13,7 @@ export interface DesktopElectronBuilderConfig {
   readonly files: readonly (string | { readonly from: string, readonly to: '.' | 'dsh' | 'dsh/node_modules', readonly filter: readonly string[] })[]
   readonly extraMetadata: { readonly dshDesktopAppId: string, readonly productName?: string }
   readonly asarUnpack: readonly string[]
-  readonly extraResources: readonly { readonly from: string, readonly to: 'runtime' | 'icon.png' | 'tray.ico' }[]
+  readonly extraResources: readonly { readonly from: string, readonly to: 'runtime' | 'icon.png' | 'tray.ico' | 'agent-harness-profile.yml' }[]
   readonly mac: {
     readonly extendInfo: {
       readonly CFBundleLocalizations: readonly string[]

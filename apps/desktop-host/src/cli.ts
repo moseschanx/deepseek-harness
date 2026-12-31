@@ -39,5 +39,12 @@ if (import.meta.main) {
     await installWindowsCliSignals()
   }
   const runtimeDir = resolve(import.meta.dirname, '../../../..')
-  await runDesktopCli(join(dirname(runtimeArchivePath(runtimeDir) ?? runtimeDir), 'runtime'))
+  const archive = runtimeArchivePath(runtimeDir)
+  // An unpacked Desktop application keeps the runtime at <resources>/app/dsh.
+  const supportDir = archive !== undefined
+    ? join(dirname(archive), 'runtime')
+    : basename(runtimeDir) === 'dsh' && basename(dirname(runtimeDir)) === 'app'
+      ? join(dirname(dirname(runtimeDir)), 'runtime')
+      : join(dirname(runtimeDir), 'runtime')
+  await runDesktopCli(supportDir)
 }

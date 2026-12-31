@@ -14,6 +14,7 @@ import { MANDATORY_IPC } from '../src/mandatory-update-ipc.ts'
 import { DesktopHostFatalError, DesktopHostUncleanExitError } from '../src/host-process.ts'
 import { en, zh } from '../src/locale.ts'
 import { agentHarnessCopy } from '../scripts/prepare-agent-harness.ts'
+import { AGENT_HARNESS_BUNDLES } from '../src/agent-harness.ts'
 import { DesktopUpdatePreparationError } from '../src/update-error.ts'
 import { writeCrashReport } from '../src/crash-report.ts'
 import { runOperationReportJob } from '../src/operation-report-job.ts'
@@ -1580,6 +1581,11 @@ describe('desktop main startup', () => {
   it('isolates Agent Harness storage before the lock and leaves system-wide registrations alone', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     vi.stubEnv('DSH_HOME', 'inherited-home')
+    vi.stubEnv('DSH_AGENTS_HOME', 'inherited-agents')
+    vi.stubEnv('DSH_PROFILE_DIR', 'inherited-profile')
+    vi.stubEnv('DSH_BUNDLED_SKILL_DIR', 'inherited-skills')
+    vi.stubEnv('DSH_DESKTOP_UPDATE_JOURNAL_DIR', 'inherited-journal')
+    vi.stubEnv('DSH_DESKTOP_DIAGNOSTIC_FILE', 'inherited-diagnostic')
     const originalName = harness.app.name
     harness.app.name = 'Agent Harness'
     try {
@@ -1588,7 +1594,14 @@ describe('desktop main startup', () => {
       const data = join(harness.app.getPath('appData'), 'Agent Harness')
       expect(harness.app.setPath.mock.calls).toEqual([['userData', data], ['sessionData', data]])
       expect(harness.app.setPath).toHaveBeenCalledBefore(harness.app.requestSingleInstanceLock)
-      expect(process.env.DSH_HOME).toBe(join(harness.app.getPath('home'), '.dsh-agent-harness'))
+      const home = join(harness.app.getPath('home'), '.ah')
+      expect(process.env.DSH_HOME).toBe(home)
+      expect(process.env.DSH_AGENTS_HOME).toBe(join(home, 'agents'))
+      expect(process.env.DSH_PROFILE_DIR).toBeUndefined()
+      expect(process.env.DSH_BUNDLED_SKILL_DIR).toBeUndefined()
+      expect(process.env.DSH_DESKTOP_UPDATE_JOURNAL_DIR).toBeUndefined()
+      expect(process.env.DSH_DESKTOP_DIAGNOSTIC_FILE).toBeUndefined()
+      expect(harness.applyRelease).toHaveBeenCalledWith(join(process.resourcesPath, 'agent-harness-profile.yml'), AGENT_HARNESS_BUNDLES)
       expect(harness.app.setAsDefaultProtocolClient).not.toHaveBeenCalled()
       const commands = applicationMenuItems().filter(item => item.visible !== false)
       await expect(agentHarnessCopy(JSON.stringify(commands, null, 2), false) + '\n')
@@ -1608,6 +1621,7 @@ describe('desktop main startup', () => {
       await harness.preparing.promise
       expect(harness.app.setPath).not.toHaveBeenCalled()
       expect(process.env.DSH_HOME).toBe('inherited-home')
+      expect(harness.applyRelease).toHaveBeenCalledWith(undefined, undefined)
       expect(harness.app.setAsDefaultProtocolClient).toHaveBeenCalledWith('dsh')
       const commands = applicationMenuItems().filter(item => item.visible !== false)
       await expect(JSON.stringify(commands, null, 2) + '\n')

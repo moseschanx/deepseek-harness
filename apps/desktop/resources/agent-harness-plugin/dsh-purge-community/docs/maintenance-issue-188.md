@@ -1,0 +1,11 @@
+# #188 acceptance record and related fixes
+
+Acceptance is based on main-branch commit `bd4ee2f7`, compared against the released 1.6.88.
+
+- **#173 · Tauri desktop instance identification**　Diagnostics check the managed archive used by the current process, the DSH package declaration inside the archive, and the CLI entry. Read failures keep the specific error. On Windows Tauri Desktop 0.31.2, a switch and a rollback were completed with two core builds sharing the same version number; all three stages checked the active archive and the CLI, and the full SHA256 after rollback matched the starting point. The repack is performed by the Tauri desktop. [Measurement record](https://github.com/kingcharleslzy-ai/dsh-purge/issues/173#issuecomment-6773521953)
+- **#174 · New-session preset selection**　When a usable current sub-preset exists, the menu collapses the corresponding legacy entries. Legacy sessions keep looking up presets by their saved ID. Mouse clicks, keyboard arrow keys and the final selected ID were verified. [Acceptance record](https://github.com/kingcharleslzy-ai/dsh-purge/issues/174#issuecomment-6773128702)
+- **#188 · Duplicate cards on the settings page**　In the official DSH 0.2.2-rc.1 "Settings → Agent preset" component, duplicate display was reproduced with one current record and two legacy records. 1.6.88 shows three cards; the version merged with #186 shows one. The default item, items with loading errors and records without a matching current item are still visible. Main already contains this fix. The reporter's screenshot did not show the full ID, so this conclusion corresponds to the reproduced legacy-alias scenario. [Issue report](https://github.com/kingcharleslzy-ai/dsh-purge/issues/188)
+
+## Official desktop acceptance scope
+
+Mac and Windows 4090 each used the settings component from their own official 0.2.2-rc.1 install package, verifying the card behavior in an independent browser environment. On both platforms the desktop executable and the host package passed the identity check involved in #187. This test covers the identity check; no host write or repack was performed. macOS used the official headless CLI, an independent profile and the official model connection to send an ordinary arithmetic request, which returned 42. On Windows this round verified the desktop package and the preset component.
