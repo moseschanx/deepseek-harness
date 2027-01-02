@@ -37,6 +37,7 @@ import { configLedgerSource } from './config-ledger.ts'
 import { tabLedgerSource } from './tab-ledger.ts'
 import { createSectionLedger, type PluginSectionRegistry } from './section-ledger.ts'
 import { PluginManagerController } from './manager-store.ts'
+import { InstallPurgeMenuItem, PURGE_PACKAGE, PURGE_SPEC, PURGE_VERSION } from './InstallPurgeMenuItem.tsx'
 import { en, ja, es, fr, de, ru, pt, zh, type PluginManagerLocaleKey } from './locales.ts'
 import { createNavigationStore, MINE_SIDEBAR_WIDTH_STORAGE_KEY } from './navigation-store.ts'
 import { followCompletedUpgrades, followRemovedPackages } from './removed-package-selection.ts'
@@ -244,5 +245,19 @@ export function apply(ctx: ClientContext): void {
       label: () => t('panel'),
       locale: NS,
     }, PluginsPanelIcon))
+    yield ctx.slots.inject('plugins.add.actions', () => ctx.slots.register({
+      name: 'plugins.add.actions',
+      id: 'install-purge',
+      locale: NS,
+      inject: () => ({
+        hooks: { pluginManager: face.hooks.pluginManager },
+        installPurge: () => {
+          const shipped = face.hooks.pluginManager.getSnapshot().packages
+            .some(entry => entry.name === PURGE_PACKAGE && entry.availability !== 'missing')
+          if (shipped) face.setEnabled(PURGE_PACKAGE, true)
+          else face.installFrom({ spec: PURGE_SPEC, title: 'dsh-purge Community', version: PURGE_VERSION })
+        },
+      }),
+    }, InstallPurgeMenuItem))
   })
 }

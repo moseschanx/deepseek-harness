@@ -174,6 +174,6 @@ export async function prepareAgentHarnessPurge(paths: DesktopTargetBuildPaths): 
   // shipped copy has no profile node_modules entry, so declare the package itself.
   const manifestPath = join(destination, 'package.json')
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { version?: string; dependencies?: Record<string, string> }
-  manifest.dependencies = { ...manifest.dependencies, 'dsh-purge-community': manifest.version ?? '1.9.11' }
+  manifest.dependencies = { ...manifest.dependencies, 'dsh-purge-community': manifest.version ?? '1.9.12' }
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
 }
