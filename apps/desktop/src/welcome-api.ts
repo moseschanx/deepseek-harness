@@ -17,8 +17,27 @@ export const WELCOME_IPC = {
   takeNotice: 'dsh-welcome:take-notice',
 } as const
 
-/** Credential writes return a safe outcome without exposing Host diagnostics. */
-export type WelcomeSaveResult = { readonly ok: true } | { readonly ok: false }
+/** One model a recognised provider's live listing offers for the default selection. */
+export interface WelcomeDetectedModel {
+  readonly id: string
+  readonly name: string
+}
+
+/** A recognised provider whose key is stored after one model is chosen. */
+export interface WelcomeProviderChoice {
+  /** Index into the welcome provider table that located this provider. */
+  readonly index: number
+  /** Provider product name shown to the user. */
+  readonly name: string
+  /** Models the endpoint listed for this key, in endpoint order. */
+  readonly models: readonly WelcomeDetectedModel[]
+}
+
+/** Key detection and credential writes return a safe outcome without Host diagnostics. */
+export type WelcomeSaveResult =
+  | { readonly ok: false }
+  | { readonly ok: true; readonly done: true }
+  | { readonly ok: true; readonly done: false; readonly choice: WelcomeProviderChoice }
 
 /**
  * One-time notification retained by the main process until Welcome receives it:
@@ -44,11 +63,14 @@ export interface WelcomeOperations {
   copySignInLink(id: SignInAttemptId): Promise<void>
 
   /**
-   * Store the official provider's key before entering the workspace.
+   * Detect the key's provider and list its live models; then store the key, its
+   * provider row and the chosen default model when a choice is supplied.
    * @param value - validated, trimmed API key.
-   * @returns whether the write completed, without private error details.
+   * @param choice - provider table index an earlier detection call returned.
+   * @param model - model id chosen from that provider's detected list.
+   * @returns the detected choice, the completed write, or a safe failure.
    */
-  saveApiKey(value: string): Promise<WelcomeSaveResult>
+  saveApiKey(value: string, choice?: number, model?: string): Promise<WelcomeSaveResult>
   /**
    * Enter the workspace without writing an onboarding-completion setting.
    * @returns completion after the workspace opens.

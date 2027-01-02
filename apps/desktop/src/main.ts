@@ -1665,12 +1665,12 @@ async function main(): Promise<void> {
           }
           await clipboard.writeText(platformLoginUrl(state.attempt.authorizeUrl))
         },
-        saveApiKey: async (apiKey) => {
+        saveApiKey: async (apiKey, choice, model) => {
           if (backend.host === undefined || welcomeBackend === undefined) return { ok: false }
-          const saved = await welcomeBackend.save(apiKey)
-          if (!saved.ok) return saved
+          const saved = await welcomeBackend.save(apiKey, choice, model)
+          if (!saved.ok || !saved.done) return saved
           await enterWorkspace()
-          return { ok: true }
+          return saved
         },
         skip: enterWorkspace,
       })

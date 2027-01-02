@@ -10,6 +10,7 @@ import type {} from '@deepseek-ai/dsh-settings'
 import type { Context } from '@deepseek-ai/cordis'
 import type {
   ModelCatalog,
+  ModelCatalogSelection,
   ModelReasoning,
 } from './types.ts'
 
@@ -142,6 +143,25 @@ export class ModelController extends TypertRemoteService {
         : { reasoningEffort: brandString<ReasoningEffortId>(model.reasoning.defaultEffort) },
     }
     await this.ctx.agentDefaultModel.saveSelection(selection)
+  }
+
+  /**
+   * Save one model as the default for Agents created without an explicit selection.
+   * @param selection - provider route, model id and optional reasoning effort.
+   * @returns after the profile write settles.
+   */
+  @Remote
+  async saveDefault(selection: ModelCatalogSelection): Promise<void> {
+    if (selection.provider.length === 0 || selection.model.length === 0) {
+      throw new RemoteError('models/invalid-default', 'the default model needs a provider and a model', {
+        provider: selection.provider, model: selection.model,
+      })
+    }
+    await this.ctx.agentDefaultModel.saveSelection({
+      provider: selection.provider, model: selection.model,
+      ...(selection.reasoningEffort === undefined || selection.reasoningEffort.length === 0
+        ? {} : { reasoningEffort: brandString<ReasoningEffortId>(selection.reasoningEffort) }),
+    })
   }
 
   /**

@@ -94,10 +94,12 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
     } else throw new Error('desktop welcome: invalid analytics event')
   })
   ipcMain.handle(WELCOME_IPC.takeNotice, async (event) => { assertSender(event); return operations.takeNotice() })
-  ipcMain.handle(WELCOME_IPC.saveApiKey, async (event, value: unknown) => {
+  ipcMain.handle(WELCOME_IPC.saveApiKey, async (event, value: unknown, choice: unknown, model: unknown) => {
     assertSender(event)
     if (typeof value !== 'string' || !/^[\x21-\x7e]+$/.test(value)) return { ok: false }
-    return operations.saveApiKey(value)
+    if (choice !== undefined && (typeof choice !== 'number' || !Number.isInteger(choice) || choice < 0)) return { ok: false }
+    if (model !== undefined && (typeof model !== 'string' || model.length === 0)) return { ok: false }
+    return operations.saveApiKey(value, choice, model)
   })
   ipcMain.handle(WELCOME_IPC.skip, async (event) => {
     assertSender(event)

@@ -2,30 +2,63 @@
 import { describe, expect, it, vi } from 'vitest'
 import { connectDesktopWelcome } from '../src/welcome-backend.ts'
 
+interface ProbeRequest {
+  baseURL?: string
+  api?: string
+  apiKey?: string
+}
+
+interface RpcArgs {
+  ref?: string
+  value?: string
+  refs?: string[]
+  ns?: string
+  ops?: unknown[]
+  selection?: { provider: string; model: string }
+  settingsNs?: string
+  request?: ProbeRequest
+}
+
 function transport(preference?: string) {
   const keys = new Map<string, string>()
+  const calls: { method: string; args: RpcArgs }[] = []
   const namespaces = [
     { ns: 'llm-deepseek', value: { apiKeyEnv: 'CUSTOM_DEEPSEEK_KEY' } },
     { ns: 'llm-pi-ai', value: { profiles: { example: { apiKeyEnv: 'EXAMPLE_API_KEY' } } } },
     { ns: 'locale', value: preference === undefined ? {} : { preference } },
   ]
+  let discoveryAnswer = (request: ProbeRequest): unknown => request.baseURL === 'https://api.deepseek.com'
+    ? [{ id: 'deepseek-flash', name: 'DeepSeek Flash' }]
+    : undefined
   const send = vi.fn<NonNullable<Parameters<typeof connectDesktopWelcome>[2]>>(async (_input, init) => {
     const { rpcId, method, payload } = JSON.parse(init!.body as string) as {
       rpcId: string
       method: string
-      payload: { args: { ref: string; value: string; refs: string[] } }
+      payload: { args: RpcArgs }
     }
+    const args = payload.args
+    calls.push({ method, args })
     let value: unknown
+    let ok = true
     if (method === 'account/getState') value = { links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out', attempt: null }
     else if (method === 'settings/describe') value = { namespaces }
     else if (method === 'llm/listConfigurableProviders') value = [{ settingsNs: 'llm-pi-ai', settingsPath: ['profiles', 'example'] }]
+    else if (method === 'llm/discoverModels') {
+      value = discoveryAnswer(args.request ?? {})
+      ok = value !== undefined
+      if (!ok) value = undefined
+    } else if (method === 'settings/mutate') value = { ns: args.ns, value: {}, revision: 1 }
+    else if (method === 'models/saveDefault') value = undefined
     else if (method === 'productAnalytics/enabled') value = true
     else if (method === 'productAnalytics/report') value = undefined
-    else if (method === 'credentials/set') keys.set(payload.args.ref, payload.args.value)
-    else value = Object.fromEntries(payload.args.refs.map(ref => [ref, { configured: keys.has(ref), writable: true }]))
-    return Response.json({ type: 'server-response', rpcId, result: { ok: true, value } })
+    else if (method === 'credentials/set') keys.set(args.ref ?? 'undefined', args.value ?? '')
+    else if (method === 'credentials/describe') value = Object.fromEntries((args.refs ?? []).map(ref => [ref, { configured: keys.has(ref), writable: true }]))
+    else throw new Error(`unexpected RPC ${method}`)
+    return Response.json(ok
+      ? { type: 'server-response', rpcId, result: { ok: true, value } }
+      : { type: 'server-response', rpcId, result: { ok: false, error: { code: 'llm/model-discovery-rejected', message: 'refused' } } })
   })
-  return { send, keys, namespaces }
+  return { send, keys, namespaces, calls, discover: (answer: (request: ProbeRequest) => unknown) => { discoveryAnswer = answer } }
 }
 
 const url = 'http://127.0.0.1:19387/'
@@ -56,7 +89,7 @@ describe('desktop welcome Web operations', () => {
     const host = transport()
     const backend = connectDesktopWelcome(url, cookie, host.send)
     expect(await backend.analyticsEnabled()).toBe(true)
-    expect(await backend.save('sk-example')).toEqual({ ok: true })
+    expect(await backend.save('sk-example')).toEqual({ ok: true, done: true })
     expect(host.keys.get('CUSTOM_DEEPSEEK_KEY')).toBe('sk-example')
     expect(await backend.read()).toEqual({ loggedIn: false, hasApiKey: true, writable: true, localePreference: null, themePreference: 'system' })
     for (const [input, init] of host.send.mock.calls) {
@@ -94,6 +127,76 @@ describe('desktop welcome Web operations', () => {
     expect(await backend.read()).toMatchObject({ hasApiKey: true, writable: false })
     expect(await backend.save('official-key')).toEqual({ ok: false })
     expect(host.keys.has('undefined')).toBe(false)
+  })
+
+  it('detects a Xiaomi key and lists the live models before any write', async () => {
+    const host = transport()
+    const live = [
+      { id: 'mimo-v2.6-flash', name: 'MiMo-V2.6-Flash' },
+      { id: 'mimo-v2.6-pro', name: 'MiMo-V2.6-Pro' },
+    ]
+    host.discover(request => request.baseURL === 'https://api.xiaomimimo.com/v1' ? live : undefined)
+    const backend = connectDesktopWelcome(url, cookie, host.send)
+    expect(await backend.save('sk-xiaomi')).toEqual({
+      ok: true, done: false, choice: { index: 1, name: 'Xiaomi MiMo', models: live },
+    })
+    expect(host.keys.size).toBe(0)
+    expect(host.calls.some(call => call.method === 'settings/mutate')).toBe(false)
+  })
+
+  it('stores the Xiaomi key, provider row and chosen default model after the choice', async () => {
+    const host = transport()
+    const live = [
+      { id: 'mimo-v2.6-flash', name: 'MiMo-V2.6-Flash' },
+      { id: 'mimo-v2.6-pro', name: 'MiMo-V2.6-Pro' },
+    ]
+    host.discover(request => request.baseURL === 'https://api.xiaomimimo.com/v1' ? live : undefined)
+    const backend = connectDesktopWelcome(url, cookie, host.send)
+    expect(await backend.save('sk-xiaomi', 1, 'mimo-v2.6-pro')).toEqual({ ok: true, done: true })
+    expect(host.keys.get('XIAOMI_API_KEY')).toBe('sk-xiaomi')
+    const write = host.calls.find(call => call.method === 'settings/mutate')
+    expect(write?.args).toMatchObject({
+      ns: 'llm-pi-ai',
+      ops: [{
+        op: 'set',
+        path: ['providers', 'xiaomi'],
+        value: { apiKeyEnv: 'XIAOMI_API_KEY', models: live.map(model => ({ id: model.id, name: model.name })) },
+      }],
+    })
+    expect(host.calls.find(call => call.method === 'models/saveDefault')?.args).toEqual({
+      selection: { provider: 'xiaomi', model: 'mimo-v2.6-pro' },
+    })
+  })
+
+  it('rejects a chosen model the live listing does not name without storing anything', async () => {
+    const host = transport()
+    host.discover(request => request.baseURL === 'https://api.xiaomimimo.com/v1'
+      ? [{ id: 'mimo-v2.6-flash', name: 'MiMo-V2.6-Flash' }] : undefined)
+    const backend = connectDesktopWelcome(url, cookie, host.send)
+    expect(await backend.save('sk-xiaomi', 1, 'unknown-model')).toEqual({ ok: false })
+    expect(host.keys.size).toBe(0)
+    expect(host.calls.some(call => call.method === 'settings/mutate')).toBe(false)
+  })
+
+  it('writes a declared route with its own protocol and endpoint', async () => {
+    const host = transport()
+    host.discover(request => request.baseURL === 'https://dashscope.aliyuncs.com/compatible-mode/v1'
+      ? [{ id: 'qwen3-max', name: 'qwen3-max' }] : undefined)
+    const backend = connectDesktopWelcome(url, cookie, host.send)
+    const first = await backend.save('sk-qwen')
+    expect(first).toMatchObject({ ok: true, done: false, choice: { name: 'Qwen (DashScope)' } })
+    expect(await backend.save('sk-qwen', 8, 'qwen3-max')).toEqual({ ok: true, done: true })
+    expect(host.calls.find(call => call.method === 'settings/mutate')?.args).toMatchObject({
+      ops: [{
+        path: ['providers', 'qwen'],
+        value: {
+          apiKeyEnv: 'QWEN_API_KEY', api: 'openai-completions',
+          baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+          displayName: 'Qwen (DashScope)',
+          models: [{ id: 'qwen3-max', name: 'qwen3-max' }],
+        },
+      }],
+    })
   })
 
   it.each(['', 'bad key', 'key\n'])('rejects malformed keys without contacting a provider: %s', async (value) => {

@@ -45,7 +45,7 @@ const operations = {
   startSignIn: async () => ({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out' as const, attempt: null }),
   cancelSignIn: async () => ({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out' as const, attempt: null }),
   copySignInLink: async () => undefined,
-  saveApiKey: () => Promise.resolve({ ok: true as const }),
+  saveApiKey: () => Promise.resolve({ ok: true as const, done: true as const }),
   skip: () => Promise.resolve(),
 }
 
@@ -131,7 +131,7 @@ describe('desktop welcome window', () => {
     await expect(save({ ...own, senderFrame: {} }, 'sk-test')).rejects.toThrow('unowned frame')
     expect(await save(own, 'bad key')).toEqual({ ok: false })
     expect(saveApiKey).not.toHaveBeenCalled()
-    expect(await save(own, 'sk-test')).toEqual({ ok: true })
+    expect(await save(own, 'sk-test')).toEqual({ ok: true, done: true })
     await electron.handlers.get(WELCOME_IPC.skip)!(own)
     expect(skip).toHaveBeenCalledOnce()
     const copy = electron.handlers.get(WELCOME_IPC.copyLink)!

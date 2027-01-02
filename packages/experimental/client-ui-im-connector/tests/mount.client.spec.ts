@@ -51,6 +51,7 @@ async function fixture(options: { failChoices?: boolean } = {}) {
         groups: [{ id: 'p', name: 'Provider', models: [{ id: 'm', name: 'Model', description: 'x' }] }] },
     },
     initializeDefaultModel: async () => ({ ok: true, value: undefined }),
+    saveDefault: async () => ({ ok: true, value: undefined }),
   } satisfies Context['remote']['models'])
   ctx.provide('locale', new LocaleRuntime(ctx))
   const selectPanel = vi.fn()

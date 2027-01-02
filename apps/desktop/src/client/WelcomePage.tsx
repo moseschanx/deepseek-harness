@@ -4,7 +4,7 @@ import type { SyntheticEvent } from 'react'
 import { Toast } from '@deepseek-ai/dsh-client-ui-primitives/src/client/Toast.tsx'
 import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives/src/client/StateDot.tsx'
 import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
-import type { WelcomeApi, WelcomeNotice } from '../welcome-api.ts'
+import type { WelcomeApi, WelcomeNotice, WelcomeProviderChoice } from '../welcome-api.ts'
 
 type Page = 'entry' | 'key' | 'account'
 
@@ -29,6 +29,8 @@ export function Welcome({ api }: { api: WelcomeApi }) {
   const [draft, setDraft] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [choice, setChoice] = useState<WelcomeProviderChoice>()
+  const [model, setModel] = useState('')
   const busyRef = useRef(false)
   const mounted = useRef(true)
   const revision = useRef(0)
@@ -100,10 +102,14 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     setBusy(true)
     setError('')
     try {
-      const result = await api.saveApiKey(value)
+      const result = await api.saveApiKey(value, choice?.index, choice === undefined ? undefined : model)
       if (!mounted.current) return
-      if (result.ok) setDraft('')
-      else setError(m.welcomeKeyFailed)
+      if (!result.ok) setError(m.welcomeKeyFailed)
+      else if (result.done) setDraft('')
+      else {
+        setChoice(result.choice)
+        setModel(result.choice.models[0]?.id ?? '')
+      }
     } catch {
       if (mounted.current) setError(m.welcomeKeyFailed)
     } finally {
@@ -188,9 +194,18 @@ export function Welcome({ api }: { api: WelcomeApi }) {
           <label className="visually-hidden" htmlFor="key-input">{m.welcomeKeyPlaceholder}</label>
           <input ref={input} id="key-input" type="password" autoComplete="new-password" autoCapitalize="off" spellCheck={false} required
             aria-describedby="key-description key-error" aria-invalid={error !== ''} placeholder={m.welcomeKeyPlaceholder}
-            value={draft} disabled={busy} onChange={(event) => { setDraft(event.target.value); setError('') }} />
+            value={draft} disabled={busy} onChange={(event) => {
+              setDraft(event.target.value); setError(''); setChoice(undefined); setModel('')
+            }} />
           <p id="key-error" className="key-error" role="alert" hidden={error === ''}>{error}</p>
         </div>
+        {choice !== undefined && <div className="key-field">
+          <p className="key-provider" role="status">{choice.name}</p>
+          <label className="visually-hidden" htmlFor="model-input">{choice.name}</label>
+          <select id="model-input" value={model} disabled={busy} onChange={(event) => { setModel(event.target.value) }}>
+            {choice.models.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+          </select>
+        </div>}
       </form>
       <section id="auth-page" className={`key-heading ${waiting ? 'auth-waiting' : phase === 'expired' ? 'auth-expired' : ''}`}
         hidden={page !== 'account'} aria-live="polite">
@@ -219,7 +234,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
         <button id="skip-key" className="secondary" type="button" disabled={busy} onClick={() => { void skip() }}>{m.welcomeKeyLater}</button>
         <button id="back-to-login" className="back" type="button" disabled={busy} onClick={() => {
           if (busyRef.current) return
-          setDraft(''); setError(''); focusEntry.current = true; navigate('entry')
+          setDraft(''); setError(''); setChoice(undefined); setModel(''); focusEntry.current = true; navigate('entry')
         }}>{m.welcomeKeyBack}</button>
       </div>
     </main>

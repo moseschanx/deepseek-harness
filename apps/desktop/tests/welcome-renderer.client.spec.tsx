@@ -23,7 +23,8 @@ function mount(language = 'zh-CN', takeNotice = vi.fn<() => Promise<WelcomeNotic
     cancelSignIn: vi.fn(async (): Promise<AccountView> => ({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out', attempt: null })),
     copySignInLink: vi.fn(async () => undefined),
     ...resolveDesktopLocale(language),
-    saveApiKey: vi.fn<(value: string) => Promise<WelcomeSaveResult>>().mockResolvedValue({ ok: true }),
+    saveApiKey: vi.fn<(value: string, choice?: number, model?: string) => Promise<WelcomeSaveResult>>()
+      .mockResolvedValue({ ok: true, done: true }),
     skip: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
   }
   const mounted = render(<Welcome api={api} />)
@@ -69,15 +70,41 @@ describe('desktop welcome presentation', () => {
     view.submit()
     fireEvent.click(view.button('#skip-key'))
     fireEvent.click(view.button('#back-to-login'))
-    expect(view.api.saveApiKey).toHaveBeenCalledExactlyOnceWith('sk-desktop-example')
+    expect(view.api.saveApiKey).toHaveBeenCalledExactlyOnceWith('sk-desktop-example', undefined, undefined)
     expect(view.api.skip).not.toHaveBeenCalled()
     expect(view.button('#save-key').disabled).toBe(true)
     expect(view.button('#save-key').textContent).toBe(view.api.messages.welcomeKeySave)
     expect(view.button('#back-to-login').disabled).toBe(true)
     expect(view.document.querySelector<HTMLElement>('#key-form')!.hidden).toBe(false)
-    saved.resolve({ ok: true })
+    saved.resolve({ ok: true, done: true })
     await vi.waitFor(() => { expect(view.input.value).toBe('') })
     expect(view.document.body.textContent).not.toContain('sk-desktop-example')
+  })
+
+  it('lists the detected provider models and continues with the chosen model', async () => {
+    const view = mount()
+    fireEvent.click(view.button('#api-key'))
+    view.enterKey('sk-xiaomi-example')
+    view.api.saveApiKey.mockResolvedValueOnce({
+      ok: true, done: false,
+      choice: {
+        index: 1, name: 'Xiaomi MiMo',
+        models: [
+          { id: 'mimo-v2.6-flash', name: 'MiMo-V2.6-Flash' },
+          { id: 'mimo-v2.6-pro', name: 'MiMo-V2.6-Pro' },
+        ],
+      },
+    })
+    view.submit()
+    await vi.waitFor(() => { expect(view.document.querySelector('#model-input')).not.toBeNull() })
+    const select = view.document.querySelector<HTMLSelectElement>('#model-input')!
+    expect(view.document.querySelector('[role="status"]')!.textContent).toBe('Xiaomi MiMo')
+    expect([...select.options].map(option => option.value)).toEqual(['mimo-v2.6-flash', 'mimo-v2.6-pro'])
+    fireEvent.change(select, { target: { value: 'mimo-v2.6-pro' } })
+    view.api.saveApiKey.mockResolvedValueOnce({ ok: true, done: true })
+    view.submit()
+    await vi.waitFor(() => { expect(view.input.value).toBe('') })
+    expect(view.api.saveApiKey).toHaveBeenLastCalledWith('sk-xiaomi-example', 1, 'mimo-v2.6-pro')
   })
 
   it.each(['', 'bad key', '密钥', 'DEEPSEEK_API_KEY=sk-example', '"sk-example"', '`sk-example`'])(
@@ -101,7 +128,7 @@ describe('desktop welcome presentation', () => {
     await vi.waitFor(() => { expect(view.button('#save-key').disabled).toBe(false) })
     expect(view.input.value).toBe('sk-retry')
     expect(view.document.querySelector('#key-error')!.textContent).toBe(view.api.messages.welcomeKeyFailed)
-    view.api.saveApiKey.mockResolvedValue({ ok: true })
+    view.api.saveApiKey.mockResolvedValue({ ok: true, done: true })
     view.submit()
     await vi.waitFor(() => { expect(view.input.value).toBe('') })
   })

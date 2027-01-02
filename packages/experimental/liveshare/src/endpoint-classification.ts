@@ -112,6 +112,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'job/kill': 'owner-only', // owner background jobs
   'session/create': 'owner-only', // owner creates a Session
   'models/initializeDefaultModel': 'owner-only', // owner initializes the deployment default model
+  'models/saveDefault': 'owner-only', // owner saves the deployment default model
   'desktopFiles/open': 'owner-only', // owner opens or reveals a Host path on the desktop
   'session/searchStream': 'owner-only', // owner searches across Sessions
   'session/selectModel': 'owner-only', // owner selects a Session model

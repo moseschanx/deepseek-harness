@@ -2,6 +2,8 @@ import type { ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/typ
 /** Native welcome operations using the shared Web authentication and RPC APIs. */
 
 import { randomUUID } from 'node:crypto'
+import type { WelcomeDetectedModel, WelcomeSaveResult } from './welcome-api.ts'
+import { WELCOME_PROVIDERS, type WelcomeProvider } from './welcome-providers.ts'
 import { desktopAccountBackend, type DesktopAccountBackend } from './account-backend.ts'
 
 /** Metadata needed before the native entry or workspace becomes visible. */
@@ -26,10 +28,14 @@ export interface DesktopWelcomeBackend {
   /** @returns The saved UI language without account or provider requests. */
   readLocalePreference(): Promise<string | null>
   /**
-   * @param apiKey - User-entered official provider key.
-   * @returns A safe write outcome without provider diagnostics.
+   * Detect the key's provider, list its live models, and store the selected
+   * model's key, provider row and default selection.
+   * @param apiKey - User-entered provider key.
+   * @param choice - Provider table index an earlier detection call returned.
+   * @param model - Model id chosen from that provider's detected list.
+   * @returns A safe outcome without provider diagnostics.
    */
-  save(apiKey: string): Promise<{ ok: boolean }>
+  save(apiKey: string, choice?: number, model?: string): Promise<WelcomeSaveResult>
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -129,6 +135,48 @@ export function connectDesktopWelcome(
       themePreference: themePreference(namespaces),
     }
   }
+  const PROBE_TIMEOUT_MS = 6_000
+  const probeProvider = async (provider: WelcomeProvider, apiKey: string): Promise<readonly WelcomeDetectedModel[] | undefined> => {
+    try {
+      const value = await invoke({
+        namespace: 'llm', method: 'discoverModels',
+        args: { settingsNs: 'llm-pi-ai', request: { baseURL: provider.baseURL, api: provider.api, apiKey } },
+      }, AbortSignal.timeout(PROBE_TIMEOUT_MS))
+      if (!Array.isArray(value)) return undefined
+      const models = value.flatMap((entry: unknown): WelcomeDetectedModel[] => {
+        if (!record(entry) || typeof entry.id !== 'string' || entry.id.length === 0) return []
+        return [{ id: entry.id, name: typeof entry.name === 'string' && entry.name.length > 0 ? entry.name : entry.id }]
+      })
+      return models.length === 0 ? undefined : models
+    } catch {
+      // A probe refusal on one provider does not decide the key's owner.
+      return undefined
+    }
+  }
+  const detectProvider = async (apiKey: string): Promise<{ index: number; models: readonly WelcomeDetectedModel[] } | undefined> => {
+    const results = await Promise.all(WELCOME_PROVIDERS.map(async (provider, index) => {
+      const models = await probeProvider(provider, apiKey)
+      return models === undefined ? undefined : { index, models }
+    }))
+    return results.find(result => result !== undefined)
+  }
+  const applyProvider = async (
+    provider: WelcomeProvider, apiKey: string, models: readonly WelcomeDetectedModel[], model: string,
+  ): Promise<void> => {
+    if (provider.credentialRef === undefined) throw new Error('desktop welcome: detection returned a credential-less provider')
+    await invoke({ namespace: 'credentials', method: 'set', args: { ref: provider.credentialRef, value: apiKey } })
+    const profile = {
+      apiKeyEnv: provider.credentialRef,
+      ...provider.catalog ? {} : { api: provider.api, baseURL: provider.baseURL, displayName: provider.name },
+      ...provider.configuredBaseURL === undefined ? {} : { baseURL: provider.configuredBaseURL },
+      models: models.map(entry => ({ id: entry.id, name: entry.name })),
+    }
+    await invoke({
+      namespace: 'settings', method: 'mutate',
+      args: { ns: 'llm-pi-ai', ops: [{ op: 'set', path: ['providers', provider.provider], value: profile }] },
+    })
+    await invoke({ namespace: 'models', method: 'saveDefault', args: { selection: { provider: provider.provider, model } } })
+  }
   return {
     account,
     read,
@@ -143,13 +191,29 @@ export function connectDesktopWelcome(
       if (!record(settings) || !Array.isArray(settings.namespaces)) throw new Error('desktop welcome: missing settings namespaces')
       return localePreference(settings.namespaces)
     },
-    async save(apiKey) {
+    async save(apiKey, choice, model) {
       if (!/^[\x21-\x7e]+$/.test(apiKey)) return { ok: false }
       try {
-        const { ref } = await settingsAndReference()
-        if (ref === undefined) return { ok: false }
-        await invoke({ namespace: 'credentials', method: 'set', args: { ref, value: apiKey } })
-        return { ok: true }
+        if (choice === undefined || model === undefined) {
+          const found = await detectProvider(apiKey)
+          if (found === undefined) return { ok: false }
+          const provider = WELCOME_PROVIDERS[found.index]
+          if (provider === undefined) return { ok: false }
+          if (provider.credentialRef === undefined) {
+            // The official DeepSeek section keeps its configured reference and default model.
+            const { ref } = await settingsAndReference()
+            if (ref === undefined) return { ok: false }
+            await invoke({ namespace: 'credentials', method: 'set', args: { ref, value: apiKey } })
+            return { ok: true, done: true }
+          }
+          return { ok: true, done: false, choice: { index: found.index, name: provider.name, models: found.models } }
+        }
+        const provider = WELCOME_PROVIDERS[choice]
+        if (provider === undefined || provider.credentialRef === undefined) return { ok: false }
+        const models = await probeProvider(provider, apiKey)
+        if (models === undefined || !models.some(entry => entry.id === model)) return { ok: false }
+        await applyProvider(provider, apiKey, models, model)
+        return { ok: true, done: true }
       } catch {
         // Provider diagnostics may contain credentials; the native form owns failure copy.
         return { ok: false }

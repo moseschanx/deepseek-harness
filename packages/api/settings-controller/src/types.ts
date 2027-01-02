@@ -32,6 +32,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'models/provider-credentials-unavailable': Record<string, never>
     /** The account provider lists no model to save as the default. */
     'models/provider-models-unavailable': { readonly provider: string }
+    /** A default selection needs a provider route and a model id. */
+    'models/invalid-default': { readonly provider: string; readonly model: string }
   }
 }
 
