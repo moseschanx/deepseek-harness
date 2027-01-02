@@ -14,6 +14,9 @@ function div(className: string | undefined, text?: string): HTMLDivElement {
   return el
 }
 
+/** Quiet period before a slow boot shows its progress card. */
+const REVEAL_DELAY_MS = 400
+
 /** Kernel-owned page mounted below the application's root element. */
 export class BootPage {
   private readonly root: HTMLDivElement
@@ -25,6 +28,7 @@ export class BootPage {
   private readonly active = new Set<string>()
   private total = 0
   private failure: string | undefined
+  private revealTimer: ReturnType<typeof setTimeout> | undefined
 
   /**
    * Build and attach the boot page.
@@ -34,11 +38,14 @@ export class BootPage {
     this.root = div(css.boot)
     this.root.dataset.dshBoot = ''
     this.card = div(css.card)
+    this.card.dataset.dshBootCard = ''
     this.wordmark = div(css.wordmark, 'HARNESS')
     this.spinner = div(css.spinner)
     this.spinner.dataset.dshBootSpinner = ''
     this.hint = div(css.hint, 'Loading plugins…')
     this.card.append(this.wordmark, this.spinner, this.hint)
+    this.card.dataset.dshBootWait = ''
+    this.revealTimer = setTimeout(() => { this.reveal() }, REVEAL_DELAY_MS)
     this.root.append(this.card)
     container.append(this.root)
     this.updateProgress()
@@ -71,17 +78,32 @@ export class BootPage {
    */
   fail(message: string): void {
     this.failure = message
+    this.reveal()
     this.render()
   }
 
   /** Detach the page before or after the UI renderer takes the mount point. */
   dispose(): void {
+    if (this.revealTimer !== undefined) {
+      clearTimeout(this.revealTimer)
+      this.revealTimer = undefined
+    }
     this.root.remove()
+  }
+
+  /** Show the card after the quiet period, or immediately when there is a failure report. */
+  private reveal(): void {
+    if (this.revealTimer !== undefined) {
+      clearTimeout(this.revealTimer)
+      this.revealTimer = undefined
+    }
+    delete this.card.dataset.dshBootWait
   }
 
   /** Redraw the state-dependent content below the wordmark. */
   private render(): void {
     const failed = [...this.states].filter(([, state]) => state === 'failed').map(([id]) => id)
+    if (this.failure !== undefined || failed.length > 0) this.reveal()
     if (this.failure === undefined && failed.length === 0) {
       if (this.spinner.parentElement !== this.card) {
         this.card.replaceChildren(this.wordmark, this.spinner, this.hint)

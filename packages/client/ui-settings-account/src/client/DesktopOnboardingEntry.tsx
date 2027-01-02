@@ -9,6 +9,9 @@ import type { DesktopOnboardingProps, DesktopOnboardingState } from './onboardin
 import { OnboardingSurface } from './OnboardingSurface.tsx'
 import { DesktopOnboarding } from './DesktopOnboarding.tsx'
 
+/** Quiet period before a slow eligibility read shows the loading surface. */
+const LOADING_REVEAL_DELAY_MS = 400
+
 /** Observable sources and actions supplied by the account plugin's apply closure. */
 export interface DesktopOnboardingInjected
   extends Omit<DesktopOnboardingProps, 'state' | 'account' | 't' | 'exiting' | 'locale' | 'colorScheme' | 'reducedMotion'> {
@@ -33,6 +36,16 @@ export function DesktopOnboardingEntry({ useOnboarding, useAccount, useMediaQuer
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const state = useOnboarding(value => value)
   const account = useAccount(value => value)
+  const loading = state.status === 'loading'
+  const [loadingVisible, setLoadingVisible] = useState(false)
+  useEffect(() => {
+    if (!loading) {
+      setLoadingVisible(false)
+      return
+    }
+    const timer = window.setTimeout(() => { setLoadingVisible(true) }, LOADING_REVEAL_DELAY_MS)
+    return () => { window.clearTimeout(timer) }
+  }, [loading])
   useLayoutEffect(() => {
     if (!state.visible) return
     const bridge = (globalThis as typeof globalThis & {
@@ -59,9 +72,12 @@ export function DesktopOnboardingEntry({ useOnboarding, useAccount, useMediaQuer
     return () => { window.clearTimeout(timer) }
   }, [exiting])
 
-  const displayed = state.visible ? state : exiting || pendingCompletion ? lastVisible : null
-  const visible = displayed !== null || state.status === 'loading'
-  useLayoutEffect(() => { setVisible(visible) }, [setVisible, visible])
+  const displayed = loading ? null : state.visible ? state : exiting || pendingCompletion ? lastVisible : null
+  // The notice slot waits for the loading decision, while the surface itself appears
+  // only when a slow read needs progress feedback.
+  const covers = displayed !== null || loading
+  const visible = displayed !== null || (loading && loadingVisible)
+  useLayoutEffect(() => { setVisible(covers) }, [setVisible, covers])
   if (!visible) return null
   return <Portal>{displayed === null
     ? <OnboardingSurface><div role="status">{props.t('onboardingLoading')}</div></OnboardingSurface>

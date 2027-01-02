@@ -73,11 +73,11 @@ it('keeps welcome mandatory and enters credit only through Start', async () => {
   expect(operations.update).toHaveBeenCalledWith({ step: 'credit' })
 })
 
-it('covers the application without showing an unfinished step while durable settings load', () => {
+it('keeps the current step visible and its controls disabled while durable settings load', () => {
   mount('welcome', 'positive', 'loading')
-  expect(screen.getByRole('status').textContent).toBe(zh.onboardingLoading)
-  expect(screen.queryByRole('button', { name: zh.onboardingStart })).toBeNull()
-  expect(document.querySelector('[data-desktop-onboarding]')).toBeNull()
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(screen.getByRole('button', { name: zh.onboardingStart }).hasAttribute('disabled')).toBe(true)
+  expect(document.querySelector('[data-desktop-onboarding]')).not.toBeNull()
 })
 
 it.each(['zero', 'positive', 'bonus', 'failed', 'loading'] as const)('always offers recharge with %s balance and only confirms known unavailable credit', async (balance) => {

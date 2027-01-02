@@ -43,7 +43,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function mount(initiallyDone = false, initiallyLoading = false, reducedMotion = false, colorScheme: 'light' | 'dark' = 'light') {
+function mount(initiallyDone = false, initiallyLoading = false, reducedMotion = false, colorScheme: 'light' | 'dark' = 'light', reveal = true) {
   let state: DesktopOnboardingState = {
     creditFunded: false,
     visible: !initiallyDone && !initiallyLoading, status: initiallyLoading ? 'loading' : 'ready', error: null,
@@ -66,7 +66,7 @@ function mount(initiallyDone = false, initiallyLoading = false, reducedMotion = 
     update={async () => true} complete={async () => true} retry={async () => true}
     t={key => key in zh ? zh[key as AccountKey] : key} />
   const view = render(element())
-  act(() => { vi.runOnlyPendingTimers() })
+  if (reveal) act(() => { vi.runOnlyPendingTimers() })
   return {
     unmount: view.unmount,
     setVisible,
@@ -171,6 +171,30 @@ it('cancels pending completion teardown when the entry unmounts', () => {
   expect(vi.getTimerCount()).toBe(0)
   expect(appRoot.inert).toBe(false)
   expect(appRoot.style.opacity).toBe('')
+})
+
+it('leaves the workspace uncovered while eligibility resolves within the quiet period', () => {
+  const view = mount(true, true, false, 'light', false)
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(appRoot.inert).toBe(false)
+  act(() => { vi.advanceTimersByTime(399) })
+  expect(screen.queryByRole('status')).toBeNull()
+  view.resolve()
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(appRoot.inert).toBe(false)
+  act(() => { vi.advanceTimersByTime(1) })
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+it('covers the workspace with the loading status when eligibility takes longer than the quiet period', () => {
+  const view = mount(true, true, false, 'light', false)
+  act(() => { vi.advanceTimersByTime(400) })
+  expect(screen.getByRole('status').textContent).toBe(zh.onboardingLoading)
+  expect(appRoot.inert).toBe(true)
+  expect(appRoot.style.opacity).toBe('0')
+  view.resolve()
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(appRoot.inert).toBe(false)
 })
 
 it.each([false, true])('covers the workspace until initial onboarding eligibility resolves (completed=%s)', (done) => {
