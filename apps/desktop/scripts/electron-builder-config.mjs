@@ -50,7 +50,7 @@ import {
  * @returns {object} electron-builder configuration.
  */
 
-const PURGE_PACKAGE = 'dsh-purge-community'
+const PURGE_PACKAGE = 'ah-purge'
 
 /** Drop build-time purge backups from the packaged runtime. */
 function removePurgeBackups(root) {

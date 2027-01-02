@@ -62,7 +62,7 @@ describe('Install dsh-purge menu item', () => {
   })
 
   it('pins the 1.9.12 tarball used by the fallback install', () => {
-    expect(PURGE_VERSION).toBe('1.9.12')
-    expect(PURGE_SPEC).toBe('https://github.com/moseschanx/dsh-purge/releases/download/v1.9.12/dsh-purge-community-1.9.12.tgz')
+    expect(PURGE_VERSION).toBe('1.0.0')
+    expect(PURGE_SPEC).toBe('https://github.com/moseschanx/dsh-purge/releases/download/v1.0.0/ah-purge-1.0.0.tgz')
   })
 })

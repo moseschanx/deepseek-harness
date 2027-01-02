@@ -7,11 +7,11 @@ import type { PluginManagerFace } from './manager-store.ts'
 import css from './PluginManagerPage.module.css'
 
 /** Package the Agent Harness build ships and this entry enables. */
-export const PURGE_PACKAGE = 'dsh-purge-community'
+export const PURGE_PACKAGE = 'ah-purge'
 /** Version the pinned fallback tarball resolves. */
-export const PURGE_VERSION = '1.9.12'
+export const PURGE_VERSION = '1.0.0'
 /** Tarball spec the plugin-manager install pipeline accepts. */
-export const PURGE_SPEC = `https://github.com/moseschanx/dsh-purge/releases/download/v${PURGE_VERSION}/dsh-purge-community-${PURGE_VERSION}.tgz`
+export const PURGE_SPEC = `https://github.com/moseschanx/dsh-purge/releases/download/v${PURGE_VERSION}/ah-purge-${PURGE_VERSION}.tgz`
 
 /** Plugin state and the install action supplied by the plugin-manager plugin. */
 export interface InstallPurgeMenuItemInjected {

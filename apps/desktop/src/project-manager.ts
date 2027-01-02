@@ -187,8 +187,14 @@ export function createDevelopmentProjectMetadata(projectDir: string, release: De
 export function createPluginProfile(projectDir: string, extraBundles: readonly string[] = []): void {
   initProfile(projectDir, [...DESKTOP_BUNDLES, ...extraBundles])
   const manifest = readProfileManifest('dsh', projectDir)
-  const bundles = [...(manifest.dsh?.profile?.bundles ?? [])]
   let changed = false
+  let bundles = [...(manifest.dsh?.profile?.bundles ?? [])]
+  const legacy = bundles.indexOf('dsh-purge-community')
+  if (legacy !== -1) {
+    bundles[legacy] = 'ah-purge'
+    changed = true
+    bundles = bundles.filter((name, index) => bundles.indexOf(name) === index)
+  }
   if (!bundles.includes(DESKTOP_HOST_PACKAGE)) {
     const hostIndex = bundles.findLastIndex(name => WEB_PROFILE.bundles.includes(name)) + 1
     bundles.splice(hostIndex, 0, DESKTOP_HOST_PACKAGE)

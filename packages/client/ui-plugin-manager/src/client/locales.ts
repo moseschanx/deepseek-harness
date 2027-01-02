@@ -7,8 +7,8 @@ export const INSTALL_PATH_EXAMPLE = '/Users/name/my-plugin'
 
 /** Simplified Chinese dictionary and key source of truth. */
 export const zh = {
-  installPurge: 'Install dsh-purge',
-  installPurgeDescription: 'Adds the dsh-purge Community plugin to this profile',
+  installPurge: 'Install Agent Harness Purge',
+  installPurgeDescription: 'Adds the Agent Harness Purge plugin to this profile',
   packageErrorVersion: '此插件与当前 DSH 版本不兼容',
   packageErrorBundle: '未声明可管理的组合包，无法使用',
   packageErrorRead: '无法读取或解析此插件',
@@ -345,8 +345,8 @@ export type PluginManagerLocaleKey = keyof typeof zh
 
 /** English dictionary checked against the Chinese key set. */
 export const en = {
-  installPurge: 'Install dsh-purge',
-  installPurgeDescription: 'Adds the dsh-purge Community plugin to this profile',
+  installPurge: 'Install Agent Harness Purge',
+  installPurgeDescription: 'Adds the Agent Harness Purge plugin to this profile',
   packageErrorVersion: 'This plugin is incompatible with the current DSH version',
   packageErrorBundle: 'This plugin declares no manageable bundle and cannot be used',
   packageErrorRead: 'Could not read or parse this plugin',
@@ -680,8 +680,8 @@ export const en = {
 
 /** Japanese copy, checked against the English keys. */
 export const ja = {
-  installPurge: 'Install dsh-purge',
-  installPurgeDescription: 'Adds the dsh-purge Community plugin to this profile',
+  installPurge: 'Install Agent Harness Purge',
+  installPurgeDescription: 'Adds the Agent Harness Purge plugin to this profile',
   packageErrorVersion: 'このプラグインは現在の DSH バージョンに対応していません',
   packageErrorBundle: '管理可能なバンドルが宣言されていないため、このプラグインは使用できません',
   packageErrorRead: 'このプラグインを読み取りまたは解析できません',
@@ -1015,8 +1015,8 @@ export const ja = {
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
-  installPurge: 'Install dsh-purge',
-  installPurgeDescription: 'Adds the dsh-purge Community plugin to this profile',
+  installPurge: 'Install Agent Harness Purge',
+  installPurgeDescription: 'Adds the Agent Harness Purge plugin to this profile',
   packageErrorVersion: 'Este plugin no es compatible con la versión actual de DSH',
   packageErrorBundle: 'Este plugin no declara un paquete administrable y no se puede usar',
   packageErrorRead: 'No se pudo leer o analizar este plugin',
@@ -1350,8 +1350,8 @@ export const es = {
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
-  installPurge: 'Install dsh-purge',
-  installPurgeDescription: 'Adds the dsh-purge Community plugin to this profile',
+  installPurge: 'Install Agent Harness Purge',
+  installPurgeDescription: 'Adds the Agent Harness Purge plugin to this profile',
   packageErrorVersion: 'Ce plugin est incompatible avec la version actuelle de DSH',
   packageErrorBundle: 'Ce plugin ne déclare aucun bundle gérable et ne peut pas être utilisé',
   packageErrorRead: 'Impossible de lire ou d’analyser ce plugin',
@@ -1685,8 +1685,8 @@ export const fr = {
 
 /** German dictionary, checked against the English keys. */
 export const de = {
-  installPurge: 'Install dsh-purge',
-  installPurgeDescription: 'Adds the dsh-purge Community plugin to this profile',
+  installPurge: 'Install Agent Harness Purge',
+  installPurgeDescription: 'Adds the Agent Harness Purge plugin to this profile',
   packageErrorVersion: 'Dieses Plugin ist mit der aktuellen DSH-Version nicht kompatibel',
   packageErrorBundle: 'Dieses Plugin deklariert kein verwaltbares Bundle und kann nicht verwendet werden',
   packageErrorRead: 'Dieses Plugin konnte nicht gelesen oder analysiert werden',
@@ -2020,8 +2020,8 @@ export const de = {
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
-  installPurge: 'Install dsh-purge',
-  installPurgeDescription: 'Adds the dsh-purge Community plugin to this profile',
+  installPurge: 'Install Agent Harness Purge',
+  installPurgeDescription: 'Adds the Agent Harness Purge plugin to this profile',
   packageErrorVersion: 'Этот плагин несовместим с текущей версией DSH',
   packageErrorBundle: 'Этот плагин не объявляет управляемый набор плагинов, поэтому его нельзя использовать',
   packageErrorRead: 'Не удалось прочитать или разобрать этот плагин',
@@ -2355,8 +2355,8 @@ export const ru = {
 
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
-  installPurge: 'Install dsh-purge',
-  installPurgeDescription: 'Adds the dsh-purge Community plugin to this profile',
+  installPurge: 'Install Agent Harness Purge',
+  installPurgeDescription: 'Adds the Agent Harness Purge plugin to this profile',
   packageErrorVersion: 'Este plugin não é compatível com a versão atual do DSH',
   packageErrorBundle: 'Este plugin não declara um pacote gerenciável e não pode ser usado',
   packageErrorRead: 'Não foi possível ler ou analisar este plugin',

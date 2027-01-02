@@ -255,7 +255,7 @@ export function apply(ctx: ClientContext): void {
           const shipped = face.hooks.pluginManager.getSnapshot().packages
             .some(entry => entry.name === PURGE_PACKAGE && entry.availability !== 'missing')
           if (shipped) face.setEnabled(PURGE_PACKAGE, true)
-          else face.installFrom({ spec: PURGE_SPEC, title: 'dsh-purge Community', version: PURGE_VERSION })
+          else face.installFrom({ spec: PURGE_SPEC, title: 'Agent Harness Purge', version: PURGE_VERSION })
         },
       }),
     }, InstallPurgeMenuItem))

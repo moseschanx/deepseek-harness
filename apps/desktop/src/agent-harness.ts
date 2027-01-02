@@ -41,7 +41,7 @@ export function isolateAgentHarness(userHome: string, data: string, environment:
 }
 
 /** Built-in plugin bundles selected by this product's fresh desktop profile. */
-export const AGENT_HARNESS_BUNDLES = ['dsh-purge-community'] as const
+export const AGENT_HARNESS_BUNDLES = ['ah-purge'] as const
 
 const AGENT_HARNESS_SEEDS = [
   ['agent-harness-prompt-inject.md', 'prompt-inject.md'],

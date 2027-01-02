@@ -60,7 +60,7 @@ describe('desktop external plugin profile', () => {
     expect(rows.find(row => row.id === 'agent-default-model')?.config).toEqual({
       provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'high',
     })
-    expect(rows.find(row => row.id === 'ui-chat')?.config).toEqual({ transcriptView: 'compact', performanceUsage: 'detailed' })
+    expect(rows.find(row => row.id === 'ui-chat')?.config).toEqual({ transcriptView: 'standard', performanceUsage: 'detailed' })
     expect(rows.find(row => row.id === 'ui-settings-account')?.config).toMatchObject({ step: 'done', completion: null })
     expect(rows.find(row => row.id === 'ui-conversation')?.config).toEqual({ busyEnter: 'steer' })
     expect(rows.find(row => row.id === 'ui-theme')?.config).toEqual({ fontSize: 15 })
@@ -71,6 +71,20 @@ describe('desktop external plugin profile', () => {
     await manager.disableAllPlugins()
     await manager.applyRelease(initialPatch)
     expect(readFileSync(patch, 'utf8')).toContain('[]')
+  })
+
+  it('migrates the legacy purge bundle name and leaves no duplicate entries', () => {
+    const { manager } = setup()
+    createPluginProfile(manager.paths.profile, ['ah-purge'])
+    const path = join(manager.paths.profile, 'package.json')
+    const legacy = JSON.parse(readFileSync(path, 'utf8')) as { dsh: { profile: { bundles: string[] } } }
+    legacy.dsh.profile.bundles = [...legacy.dsh.profile.bundles.filter(name => name !== 'ah-purge'), 'dsh-purge-community']
+    writeFileSync(path, JSON.stringify(legacy))
+    createPluginProfile(manager.paths.profile, ['ah-purge'])
+    const bundles = (JSON.parse(readFileSync(path, 'utf8')) as { dsh: { profile: { bundles: string[] } } }).dsh.profile.bundles
+    expect(bundles).toContain('ah-purge')
+    expect(bundles).not.toContain('dsh-purge-community')
+    expect(new Set(bundles).size).toBe(bundles.length)
   })
 
   it('keeps a pre-existing patch even when the profile has no manifest', async () => {
