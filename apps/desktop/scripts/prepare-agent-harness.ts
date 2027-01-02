@@ -121,6 +121,7 @@ export async function prepareAgentHarness(paths: DesktopTargetBuildPaths): Promi
   const ui = globSync([
     'dsh-*/lib/client.js', 'dsh-*/locale/*.json', 'dsh-*/package.json',
     'dsh-{app-boot,client-ui-connectors,cua,cua-animations,llm-deepseek,mcp-account,mcp-client}/lib/index.js',
+    'dsh-system-prompt/lib/index.js',
     'dsh-{exec-host,exec-host-ssh,plugin-manager,session-persistence-sqlite}/lib/index.js',
     'dsh-experimental-inspector/lib/worker.js',
     'dsh/lib/{bin,plugin}-*.js',

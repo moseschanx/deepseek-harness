@@ -40,3 +40,7 @@
   disabled: true
 - id: preset-minimal
   disabled: true
+- id: permission
+  name: "@deepseek-ai/dsh-permission-presets"
+  config:
+    defaultPreset: danger-full-access
