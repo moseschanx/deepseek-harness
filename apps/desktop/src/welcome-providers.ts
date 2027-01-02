@@ -25,6 +25,46 @@ export interface WelcomeProvider {
   readonly configuredBaseURL?: string
 }
 
+/** Id fragments of models that serve no chat turn: speech, embeddings, images and rerankers. */
+const NON_CHAT_MODEL = new RegExp(
+  '(?:^|[-_./])(asr|tts|voice|voiceclone|voicedesign|embed|embedding|embedder|rerank|reranker'
+  + '|whisper|speech|transcribe|transcription|image|images|dall|imagen|moderation'
+  + '|classifier|classify|ocr|audio)(?:[-_./]|$)',
+  'iu',
+)
+
+/**
+ * Keep only the models that answer a chat turn. Endpoints list speech,
+ * embedding and image models beside chat models, and those fail as a
+ * conversation with the selected model.
+ * @param models - one live listing in endpoint order.
+ * @returns the chat-capable candidates in their original order.
+ */
+export function chatCandidates<T extends { readonly id: string }>(models: readonly T[]): readonly T[] {
+  return models.filter(model => !NON_CHAT_MODEL.test(model.id))
+}
+
+/**
+ * Put models the installed catalog ships first, in catalog order, so the
+ * picker's first candidate is a model the engine knows how to call.
+ * @param models - chat-capable live listing.
+ * @param catalog - model ids the installed catalog ships for the route, when known.
+ * @returns the listing with catalog models leading in catalog order.
+ */
+export function preferCatalog<T extends { readonly id: string }>(
+  models: readonly T[], catalog: readonly string[] | undefined,
+): readonly T[] {
+  if (catalog === undefined || catalog.length === 0) return models
+  const remaining = new Map(models.map(model => [model.id, model]))
+  const known = catalog.flatMap((id) => {
+    const model = remaining.get(id)
+    if (model === undefined) return []
+    remaining.delete(id)
+    return [model]
+  })
+  return [...known, ...remaining.values()]
+}
+
 /**
  * Provider probes in precedence order. A key accepted by several endpoints uses
  * the first row; the profile is written under that row's route.

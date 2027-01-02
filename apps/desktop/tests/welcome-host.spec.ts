@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { connectDesktopWelcome } from '../src/welcome-backend.ts'
 
 interface ProbeRequest {
+  provider?: string
   baseURL?: string
   api?: string
   apiKey?: string
@@ -129,19 +130,49 @@ describe('desktop welcome Web operations', () => {
     expect(host.keys.has('undefined')).toBe(false)
   })
 
-  it('detects a Xiaomi key and lists the live models before any write', async () => {
+  it('detects a Xiaomi key and lists only its live chat models before any write', async () => {
     const host = transport()
     const live = [
+      { id: 'mimo-v2.5-asr', name: 'MiMo-V2.5-ASR' },
+      { id: 'mimo-v2.5-tts', name: 'MiMo-V2.5-TTS' },
       { id: 'mimo-v2.6-flash', name: 'MiMo-V2.6-Flash' },
       { id: 'mimo-v2.6-pro', name: 'MiMo-V2.6-Pro' },
     ]
     host.discover(request => request.baseURL === 'https://api.xiaomimimo.com/v1' ? live : undefined)
     const backend = connectDesktopWelcome(url, cookie, host.send)
     expect(await backend.save('sk-xiaomi')).toEqual({
-      ok: true, done: false, choice: { index: 1, name: 'Xiaomi MiMo', models: live },
+      ok: true, done: false,
+      choice: {
+        index: 1, name: 'Xiaomi MiMo',
+        models: [
+          { id: 'mimo-v2.6-flash', name: 'MiMo-V2.6-Flash' },
+          { id: 'mimo-v2.6-pro', name: 'MiMo-V2.6-Pro' },
+        ],
+      },
     })
     expect(host.keys.size).toBe(0)
     expect(host.calls.some(call => call.method === 'settings/mutate')).toBe(false)
+  })
+
+  it('puts installed catalog models first for the default choice', async () => {
+    const host = transport()
+    const live = [
+      { id: 'mimo-v2.6-pro', name: 'MiMo-V2.6-Pro' },
+      { id: 'mimo-v2.6-flash', name: 'MiMo-V2.6-Flash' },
+    ]
+    host.discover(request => request.provider === 'xiaomi'
+      ? [{ id: 'mimo-v2.6-flash', name: 'MiMo-V2.6-Flash' }]
+      : request.baseURL === 'https://api.xiaomimimo.com/v1' ? live : undefined)
+    const backend = connectDesktopWelcome(url, cookie, host.send)
+    expect(await backend.save('sk-xiaomi')).toMatchObject({
+      ok: true, done: false,
+      choice: {
+        models: [
+          { id: 'mimo-v2.6-flash', name: 'MiMo-V2.6-Flash' },
+          { id: 'mimo-v2.6-pro', name: 'MiMo-V2.6-Pro' },
+        ],
+      },
+    })
   })
 
   it('stores the Xiaomi key, provider row and chosen default model after the choice', async () => {

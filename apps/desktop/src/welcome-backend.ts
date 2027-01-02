@@ -3,7 +3,7 @@ import type { ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/typ
 
 import { randomUUID } from 'node:crypto'
 import type { WelcomeDetectedModel, WelcomeSaveResult } from './welcome-api.ts'
-import { WELCOME_PROVIDERS, type WelcomeProvider } from './welcome-providers.ts'
+import { chatCandidates, preferCatalog, WELCOME_PROVIDERS, type WelcomeProvider } from './welcome-providers.ts'
 import { desktopAccountBackend, type DesktopAccountBackend } from './account-backend.ts'
 
 /** Metadata needed before the native entry or workspace becomes visible. */
@@ -147,18 +147,39 @@ export function connectDesktopWelcome(
         if (!record(entry) || typeof entry.id !== 'string' || entry.id.length === 0) return []
         return [{ id: entry.id, name: typeof entry.name === 'string' && entry.name.length > 0 ? entry.name : entry.id }]
       })
-      return models.length === 0 ? undefined : models
+      const chat = chatCandidates(models)
+      return chat.length === 0 ? undefined : chat
     } catch {
       // A probe refusal on one provider does not decide the key's owner.
       return undefined
     }
   }
+  const catalogIds = async (provider: WelcomeProvider): Promise<readonly string[] | undefined> => {
+    if (!provider.catalog || provider.credentialRef === undefined) return undefined
+    try {
+      const value = await invoke({
+        namespace: 'llm', method: 'discoverModels',
+        args: { settingsNs: 'llm-pi-ai', request: { provider: provider.provider } },
+      }, AbortSignal.timeout(PROBE_TIMEOUT_MS))
+      if (!Array.isArray(value)) return undefined
+      return value.flatMap((entry: unknown) => record(entry) && typeof entry.id === 'string' ? [entry.id] : [])
+    } catch {
+      return undefined
+    }
+  }
+  const detectedModels = async (
+    provider: WelcomeProvider, models: readonly WelcomeDetectedModel[],
+  ): Promise<readonly WelcomeDetectedModel[]> => preferCatalog(models, await catalogIds(provider))
   const detectProvider = async (apiKey: string): Promise<{ index: number; models: readonly WelcomeDetectedModel[] } | undefined> => {
     const results = await Promise.all(WELCOME_PROVIDERS.map(async (provider, index) => {
       const models = await probeProvider(provider, apiKey)
       return models === undefined ? undefined : { index, models }
     }))
-    return results.find(result => result !== undefined)
+    const found = results.find(result => result !== undefined)
+    if (found === undefined) return undefined
+    const provider = WELCOME_PROVIDERS[found.index]
+    if (provider === undefined) return undefined
+    return { index: found.index, models: await detectedModels(provider, found.models) }
   }
   const applyProvider = async (
     provider: WelcomeProvider, apiKey: string, models: readonly WelcomeDetectedModel[], model: string,
@@ -212,7 +233,7 @@ export function connectDesktopWelcome(
         if (provider === undefined || provider.credentialRef === undefined) return { ok: false }
         const models = await probeProvider(provider, apiKey)
         if (models === undefined || !models.some(entry => entry.id === model)) return { ok: false }
-        await applyProvider(provider, apiKey, models, model)
+        await applyProvider(provider, apiKey, await detectedModels(provider, models), model)
         return { ok: true, done: true }
       } catch {
         // Provider diagnostics may contain credentials; the native form owns failure copy.
